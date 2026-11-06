@@ -2,6 +2,15 @@ import { GOOGLE_REVIEWS_URL } from '@/lib/site-url'
 
 export const SITE_CONFIG = {
   name: 'Yarumo Coffee',
+  slogan: {
+    es: 'Donde cada taza cuenta una historia.',
+    en: 'Where every cup tells a story.',
+  },
+  description: {
+    es: 'Café especial cultivado en las montañas del Quindío, tostado con precisión y servido con calidez en tu mesa.',
+    en: 'Specialty coffee harvested in the mountains of Quindío, roasted with craft and served with warmth at your table.',
+  },
+  cityRegion: 'Armenia · Quindío · Colombia',
   phone: {
     display: '+57 319 220 8938',
     e164: '+573192208938',
@@ -11,6 +20,7 @@ export const SITE_CONFIG = {
     street: 'Carrera 19 # 21 Norte-01 Local 1',
     city: 'Armenia',
     region: 'Quindío',
+    cityRegionFormatted: 'Armenia, Quindío',
     country: 'CO',
     formatted: 'Carrera 19 # 21 Norte-01 Local 1, Armenia, Quindío',
   },
@@ -36,6 +46,15 @@ export const SITE_CONFIG = {
     instagram: 'https://www.instagram.com/yarumocafearmenia/',
     googleMaps: 'https://maps.app.goo.gl/yr8DTNsgNKm6NQb6A?g_st=iw',
     googleReviews: GOOGLE_REVIEWS_URL,
+  },
+  colors: {
+    primary: '#183028',
+    accent: '#c9643b',
+  },
+  legal: {
+    companyName: 'Yarumo Coffee',
+    nit: 'En trámite / Régimen Simplificado',
+    contactEmail: 'privacidad@yarumocoffee.com',
   },
   cuisine: ['Café de especialidad', 'Repostería artesanal', 'Bebidas calientes y frías'],
   priceRange: '$$',

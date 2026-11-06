@@ -1,7 +1,18 @@
-import { T } from '@/lib/i18n'
-import { SITE_CONFIG } from '@/lib/site-config'
+'use client'
 
-export default function VisitStrip() {
+import { T, useI18n } from '@/lib/i18n'
+import type { SiteBranding } from '@/lib/home-data'
+
+type VisitStripProps = {
+  branding?: Partial<SiteBranding>
+}
+
+export default function VisitStrip({ branding: propBranding }: VisitStripProps = {}) {
+  const { branding: ctxBranding } = useI18n()
+  const googleMapsUrl = propBranding?.google_maps_url || ctxBranding.google_maps_url
+  const weekdaysSchedule = propBranding?.business_schedule_weekdays || ctxBranding.business_schedule_weekdays
+  const sundaySchedule = propBranding?.business_schedule_sunday || ctxBranding.business_schedule_sunday
+
   return (
     <section className="visit-strip" id="visitanos" aria-label="Ubicación y horarios">
       <div>
@@ -16,8 +27,15 @@ export default function VisitStrip() {
           <T k="visit_address_line1" /><br />
           <T k="visit_address_line2" />
         </p>
+        {(weekdaysSchedule || sundaySchedule) && (
+          <p style={{ fontSize: '0.85rem', opacity: 0.85, marginTop: 8, marginBottom: 12 }}>
+            {weekdaysSchedule && <span>{weekdaysSchedule}</span>}
+            {weekdaysSchedule && sundaySchedule && <br />}
+            {sundaySchedule && <span>{sundaySchedule}</span>}
+          </p>
+        )}
         <a
-          href={SITE_CONFIG.social.googleMaps}
+          href={googleMapsUrl}
           target="_blank"
           rel="noreferrer"
         >

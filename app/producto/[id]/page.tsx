@@ -5,7 +5,7 @@ import HeroSection from '@/components/HeroSection'
 import HomeClientSection from '@/components/HomeClientSection'
 import VisitStrip from '@/components/VisitStrip'
 import Footer from '@/components/Footer'
-import { getInitialData, getProductById, cafeJsonLd } from '@/lib/home-data'
+import { getInitialData, getProductById, getSiteBranding, getCafeJsonLd } from '@/lib/home-data'
 import { SITE_URL } from '@/lib/site-url'
 
 export const revalidate = 120
@@ -16,20 +16,24 @@ type ProductPageProps = {
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { id } = await params
-  const product = await getProductById(id)
+  const [product, branding] = await Promise.all([
+    getProductById(id),
+    getSiteBranding(),
+  ])
+  const { siteName, business_city_region, heroImageUrl } = branding
 
   if (!product) {
     return {
-      title: 'Producto no disponible | Yarumo Coffee',
+      title: `Producto no disponible | ${siteName}`,
       description: 'El producto solicitado no está disponible.',
     }
   }
 
-  const title = `${product.name} | Yarumo Coffee`
+  const title = `${product.name} | ${siteName}`
   const description =
     product.description ||
-    'Disfruta de nuestros cafés especiales y delicias artesanales en Armenia, Quindío.'
-  const imageUrl = product.image_url || `${SITE_URL}/yarumo-cover-cafe-og.webp`
+    `Disfruta de nuestros cafés especiales y delicias artesanales en ${business_city_region}.`
+  const imageUrl = product.image_url || heroImageUrl || `${SITE_URL}/yarumo-cover-cafe-og.webp`
   const pageUrl = `${SITE_URL}/producto/${product.id}`
 
   return {
@@ -39,7 +43,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
       title,
       description,
       url: pageUrl,
-      siteName: 'Yarumo Coffee',
+      siteName,
       images: [
         {
           url: imageUrl,
@@ -70,27 +74,33 @@ export default async function ProductPage({ params }: ProductPageProps) {
     notFound()
   }
 
-  const { menu, categories, promotions, heroImageUrl, whatsappDeliveryNumber } = await getInitialData()
+  const initialData = await getInitialData()
+  const { menu, categories, promotions, heroImageUrl, whatsappDeliveryNumber, siteName, siteIcon, estimatedWaitTime } = initialData
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(cafeJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(getCafeJsonLd(initialData)) }}
       />
-      <Header />
+      <Header
+        siteName={siteName}
+        siteIconUrl={siteIcon?.['180'] || siteIcon?.['512']}
+        instagramUrl={initialData.instagram_url}
+      />
       <main id="main-content">
-        <HeroSection heroImageUrl={heroImageUrl} />
+        <HeroSection heroImageUrl={heroImageUrl} siteName={siteName} branding={initialData} />
         <HomeClientSection
           initialMenu={menu}
           initialCategories={categories}
           initialPromotions={promotions}
           whatsappDeliveryNumber={whatsappDeliveryNumber}
+          estimatedWaitTime={estimatedWaitTime}
           initialItemId={product.id}
         />
-        <VisitStrip />
+        <VisitStrip branding={initialData} />
       </main>
-      <Footer />
+      <Footer branding={initialData} />
     </>
   )
 }

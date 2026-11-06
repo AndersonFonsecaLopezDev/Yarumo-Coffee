@@ -30,12 +30,16 @@ function getServerTableSnapshot() {
 type HeaderProps = {
   siteName?: string
   siteIconUrl?: string
+  instagramUrl?: string
 }
 
-export default function Header({ siteName = 'Yarumo Coffee', siteIconUrl = '/yarumo-logo.webp' }: HeaderProps) {
+export default function Header({ siteName: propSiteName, siteIconUrl: propSiteIconUrl, instagramUrl: propInstagramUrl }: HeaderProps) {
   const pathname = usePathname()
   const isHome = pathname === '/'
-  const { language, setLanguage, t } = useI18n()
+  const { language, setLanguage, t, branding } = useI18n()
+  const siteName = propSiteName || branding.siteName || 'Yarumo Coffee'
+  const siteIconUrl = propSiteIconUrl || branding.siteIcon?.['180'] || branding.siteIcon?.['512'] || '/yarumo-logo.webp'
+  const instagramUrl = propInstagramUrl || branding.instagram_url
   const tableLabel = useSyncExternalStore(
     subscribeToLocation,
     getTableSnapshot,
@@ -105,11 +109,11 @@ export default function Header({ siteName = 'Yarumo Coffee', siteIconUrl = '/yar
 
         <a
           className="instagram-link"
-          href="https://www.instagram.com/yarumocafearmenia/"
+          href={instagramUrl}
           target="_blank"
           rel="noreferrer"
           aria-label={t('instagram_aria')}
-          title="Instagram @yarumocafearmenia"
+          title={`Instagram ${siteName}`}
         >
           <svg
             className="instagram-icon"

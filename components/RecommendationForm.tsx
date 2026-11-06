@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useI18n } from '@/lib/i18n'
 
 export default function RecommendationForm() {
@@ -10,6 +11,7 @@ export default function RecommendationForm() {
   const [hoverRating, setHoverRating] = useState(0)
   const [tableNumber, setTableNumber] = useState('')
   const [comment, setComment] = useState('')
+  const [acceptedLegal, setAcceptedLegal] = useState(false)
   const [website, setWebsite] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
@@ -56,6 +58,7 @@ export default function RecommendationForm() {
       setRating(5)
       setTableNumber('')
       setComment('')
+      setAcceptedLegal(false)
     } catch {
       setErrorMsg(t('rec_err_connection'))
     } finally {
@@ -170,6 +173,28 @@ export default function RecommendationForm() {
             value={website}
             onChange={(e) => setWebsite(e.target.value)}
           />
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          <input
+            id="rec-legal-consent"
+            type="checkbox"
+            required
+            checked={acceptedLegal}
+            onChange={(e) => setAcceptedLegal(e.target.checked)}
+            style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0, accentColor: 'var(--ink)', cursor: 'pointer' }}
+          />
+          <label htmlFor="rec-legal-consent" style={{ cursor: 'pointer' }}>
+            {t('rec_consent_prefix')}{' '}
+            <Link href="/privacidad" style={{ color: 'var(--text)', textDecoration: 'underline', fontWeight: 600 }}>
+              {t('rec_consent_privacy')}
+            </Link>{' '}
+            {t('rec_consent_and')}{' '}
+            <Link href="/terminos" style={{ color: 'var(--text)', textDecoration: 'underline', fontWeight: 600 }}>
+              {t('rec_consent_terms')}
+            </Link>
+            . *
+          </label>
         </div>
 
         <button

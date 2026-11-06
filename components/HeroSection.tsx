@@ -1,13 +1,18 @@
 import Image from 'next/image'
 import { T } from '@/lib/i18n'
+import type { SiteBranding } from '@/lib/home-data'
 
 type HeroSectionProps = {
   heroImageUrl: string
+  siteName?: string
+  branding?: Partial<SiteBranding>
 }
 
-export default function HeroSection({ heroImageUrl }: HeroSectionProps) {
+export default function HeroSection({ heroImageUrl, siteName = 'Yarumo Coffee', branding }: HeroSectionProps) {
+  const displaySiteName = branding?.siteName || siteName || 'Yarumo Coffee'
+
   return (
-    <section className="hero" id="inicio" aria-label="Bienvenida a Yarumo Coffee">
+    <section className="hero" id="inicio" aria-label={`Bienvenida a ${displaySiteName}`}>
       <div className="hero-copy">
         <span className="eyebrow"><T k="hero_eyebrow" /></span>
         <h1>
@@ -27,10 +32,10 @@ export default function HeroSection({ heroImageUrl }: HeroSectionProps) {
         </div>
       </div>
 
-      <figure className="hero-photo" aria-label="Café de Yarumo servido en mesa">
+      <figure className="hero-photo" aria-label={`Café de ${displaySiteName} servido en mesa`}>
         <Image
-          src={heroImageUrl || '/yarumo-cover-cafe.webp'}
-          alt="Taza de café especial servida en mesa de Yarumo Coffee"
+          src={heroImageUrl || branding?.heroImageUrl || '/yarumo-cover-cafe.webp'}
+          alt={`Taza de café especial servida en mesa de ${displaySiteName}`}
           width={680}
           height={880}
           priority

@@ -1,5 +1,5 @@
 import { createPublicClient } from '@/lib/supabase/public'
-import { SITE_URL } from '@/lib/site-url'
+import { SITE_URL, GOOGLE_REVIEWS_URL } from '@/lib/site-url'
 import { SITE_CONFIG } from '@/lib/site-config'
 import type { MenuItem, MenuCategory, MenuItemOptionGroup, MenuItemOptionChoice } from '@/lib/types'
 import type { Promotion } from '@/components/PromotionsSection'
@@ -46,13 +46,6 @@ export const cafeJsonLd = {
   ],
 }
 
-export function getCafeJsonLd(siteName?: string) {
-  return {
-    ...cafeJsonLd,
-    name: siteName || SITE_CONFIG.name,
-  }
-}
-
 export type SiteIcons = {
   '512': string
   '192': string
@@ -83,32 +76,122 @@ export function parseSiteIcon(raw?: string | null): SiteIcons {
   return DEFAULT_SITE_ICONS
 }
 
-export async function getSiteBranding() {
-  const supabase = createPublicClient()
-  const { data } = await supabase.from('site_settings').select('key, value')
-  const map = (data || []).reduce(
-    (acc, row) => ({ ...acc, [row.key]: row.value }),
-    {} as Record<string, string>,
-  )
+export type SiteBranding = {
+  siteName: string
+  siteIcon: SiteIcons
+  estimatedWaitTime: string
+  heroImageUrl: string
+  whatsappDeliveryNumber: string
+  business_slogan_es: string
+  business_slogan_en: string
+  business_description_es: string
+  business_description_en: string
+  business_city_region: string
+  business_address_street: string
+  business_address_city: string
+  business_schedule_weekdays: string
+  business_schedule_sunday: string
+  instagram_url: string
+  google_maps_url: string
+  google_reviews_url: string
+  brand_primary_color: string
+  brand_accent_color: string
+  legal_company_name: string
+  legal_nit: string
+  legal_contact_email: string
+}
 
+export function buildSiteBranding(map: Record<string, string> = {}): SiteBranding {
   const siteName = (map['site_name'] || SITE_CONFIG.name || 'Yarumo Coffee').trim()
   const siteIcon = parseSiteIcon(map['site_icon'])
   const estimatedWaitTime = map['estimated_wait_time'] || '15–20 min'
   const heroImageUrl = map['hero_image_url'] || '/yarumo-cover-cafe.webp'
-  const whatsappDeliveryNumber = map['whatsapp_delivery_number'] || '573192208938'
+  const whatsappDeliveryNumber = map['whatsapp_delivery_number'] || SITE_CONFIG.phone.whatsapp || '573192208938'
 
-  return { siteName, siteIcon, estimatedWaitTime, heroImageUrl, whatsappDeliveryNumber }
+  const business_slogan_es = map['business_slogan_es'] || SITE_CONFIG.slogan.es
+  const business_slogan_en = map['business_slogan_en'] || SITE_CONFIG.slogan.en
+  const business_description_es = map['business_description_es'] || SITE_CONFIG.description.es
+  const business_description_en = map['business_description_en'] || SITE_CONFIG.description.en
+  const business_city_region = map['business_city_region'] || SITE_CONFIG.cityRegion
+  const business_address_street = map['business_address_street'] || SITE_CONFIG.address.street
+  const business_address_city = map['business_address_city'] || SITE_CONFIG.address.cityRegionFormatted
+  const business_schedule_weekdays = map['business_schedule_weekdays'] || SITE_CONFIG.schedule.weekdays.text
+  const business_schedule_sunday = map['business_schedule_sunday'] || SITE_CONFIG.schedule.sunday.text
+  const instagram_url = map['instagram_url'] || SITE_CONFIG.social.instagram
+  const google_maps_url = map['google_maps_url'] || SITE_CONFIG.social.googleMaps
+  const google_reviews_url = map['google_reviews_url'] || GOOGLE_REVIEWS_URL
+  const brand_primary_color = map['brand_primary_color'] || SITE_CONFIG.colors.primary
+  const brand_accent_color = map['brand_accent_color'] || SITE_CONFIG.colors.accent
+  const legal_company_name = map['legal_company_name'] || siteName || SITE_CONFIG.legal.companyName
+  const legal_nit = map['legal_nit'] || SITE_CONFIG.legal.nit
+  const legal_contact_email = map['legal_contact_email'] || SITE_CONFIG.legal.contactEmail
+
+  return {
+    siteName,
+    siteIcon,
+    estimatedWaitTime,
+    heroImageUrl,
+    whatsappDeliveryNumber,
+    business_slogan_es,
+    business_slogan_en,
+    business_description_es,
+    business_description_en,
+    business_city_region,
+    business_address_street,
+    business_address_city,
+    business_schedule_weekdays,
+    business_schedule_sunday,
+    instagram_url,
+    google_maps_url,
+    google_reviews_url,
+    brand_primary_color,
+    brand_accent_color,
+    legal_company_name,
+    legal_nit,
+    legal_contact_email,
+  }
 }
 
-export type HomeInitialData = {
+export function getCafeJsonLd(siteNameOrBranding?: string | Partial<SiteBranding>) {
+  if (typeof siteNameOrBranding === 'string' || !siteNameOrBranding) {
+    return {
+      ...cafeJsonLd,
+      name: siteNameOrBranding || SITE_CONFIG.name,
+    }
+  }
+  return {
+    ...cafeJsonLd,
+    name: siteNameOrBranding.siteName || SITE_CONFIG.name,
+    address: {
+      ...cafeJsonLd.address,
+      streetAddress: siteNameOrBranding.business_address_street || SITE_CONFIG.address.street,
+      addressLocality: siteNameOrBranding.business_address_city || SITE_CONFIG.address.city,
+    },
+    sameAs: [
+      siteNameOrBranding.instagram_url || SITE_CONFIG.social.instagram,
+      siteNameOrBranding.google_maps_url || SITE_CONFIG.social.googleMaps,
+    ],
+  }
+}
+
+export async function getSiteBranding(): Promise<SiteBranding> {
+  try {
+    const supabase = createPublicClient()
+    const { data } = await supabase.from('site_settings').select('key, value')
+    const map = (data || []).reduce(
+      (acc, row) => ({ ...acc, [row.key]: row.value }),
+      {} as Record<string, string>,
+    )
+    return buildSiteBranding(map)
+  } catch {
+    return buildSiteBranding({})
+  }
+}
+
+export type HomeInitialData = SiteBranding & {
   menu: MenuItem[]
   categories: MenuCategory[]
   promotions: Promotion[]
-  heroImageUrl: string
-  whatsappDeliveryNumber: string
-  siteName: string
-  siteIcon: SiteIcons
-  estimatedWaitTime: string
 }
 
 export async function getInitialData(): Promise<HomeInitialData> {
@@ -146,11 +229,7 @@ export async function getInitialData(): Promise<HomeInitialData> {
     {} as Record<string, string>,
   )
 
-  const heroImageUrl = settingsMap['hero_image_url'] || '/yarumo-cover-cafe.webp'
-  const whatsappDeliveryNumber = settingsMap['whatsapp_delivery_number'] || '573192208938'
-  const siteName = (settingsMap['site_name'] || SITE_CONFIG.name || 'Yarumo Coffee').trim()
-  const siteIcon = parseSiteIcon(settingsMap['site_icon'])
-  const estimatedWaitTime = settingsMap['estimated_wait_time'] || '15–20 min'
+  const branding = buildSiteBranding(settingsMap)
 
   const optionsMap = new Map<string, MenuItemOptionGroup[]>()
   if (Array.isArray(optionsRes?.data)) {
@@ -175,11 +254,7 @@ export async function getInitialData(): Promise<HomeInitialData> {
     menu: menuWithdrawn,
     categories: (catRes.data || []) as MenuCategory[],
     promotions: (promoRes.data || []) as Promotion[],
-    heroImageUrl,
-    whatsappDeliveryNumber,
-    siteName,
-    siteIcon,
-    estimatedWaitTime,
+    ...branding,
   }
 }
 

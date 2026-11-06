@@ -9,6 +9,7 @@ import { getInitialData, getCafeJsonLd } from '@/lib/home-data'
 export const revalidate = 120
 
 export default async function Home() {
+  const initialData = await getInitialData()
   const {
     menu,
     categories,
@@ -18,17 +19,21 @@ export default async function Home() {
     siteName,
     siteIcon,
     estimatedWaitTime,
-  } = await getInitialData()
+  } = initialData
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(getCafeJsonLd(siteName)) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(getCafeJsonLd(initialData)) }}
       />
-      <Header siteName={siteName} siteIconUrl={siteIcon?.['180'] || siteIcon?.['512']} />
+      <Header
+        siteName={siteName}
+        siteIconUrl={siteIcon?.['180'] || siteIcon?.['512']}
+        instagramUrl={initialData.instagram_url}
+      />
       <main id="main-content">
-        <HeroSection heroImageUrl={heroImageUrl} />
+        <HeroSection heroImageUrl={heroImageUrl} siteName={siteName} branding={initialData} />
         <HomeClientSection
           initialMenu={menu}
           initialCategories={categories}
@@ -36,9 +41,9 @@ export default async function Home() {
           whatsappDeliveryNumber={whatsappDeliveryNumber}
           estimatedWaitTime={estimatedWaitTime}
         />
-        <VisitStrip />
+        <VisitStrip branding={initialData} />
       </main>
-      <Footer />
+      <Footer branding={initialData} />
     </>
   )
 }

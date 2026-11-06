@@ -101,7 +101,7 @@ function parseAuthError(): AuthErrorNotice | null {
   ) {
     return {
       title: 'Usuario no identificado',
-      message: 'Tu cuenta de Google no está registrada en el sistema de Yarumo Coffee. El administrador debe dar de alta tu correo antes de poder ingresar.',
+      message: 'Tu cuenta de Google no está registrada en el sistema del establecimiento. El administrador debe dar de alta tu correo antes de poder ingresar.',
     }
   }
   if (errorParam === 'not_authorized') {
@@ -183,6 +183,7 @@ export default function StaffPage() {
     '32': '/icon-32.png',
   })
   const [estimatedWaitTime, setEstimatedWaitTime] = useState('15–20 min')
+  const [siteSettingsMap, setSiteSettingsMap] = useState<Record<string, string>>({})
   const staffTabsRef = useRef<HTMLElement>(null)
   const [tabsCanScrollLeft, setTabsCanScrollLeft] = useState(false)
   const [tabsCanScrollRight, setTabsCanScrollRight] = useState(false)
@@ -329,6 +330,7 @@ export default function StaffPage() {
     const setRes = await supabase.from('site_settings').select('key, value')
     if (setRes.data) {
       const map = setRes.data.reduce((acc, row) => ({ ...acc, [row.key]: row.value }), {} as Record<string, string>)
+      setSiteSettingsMap(map)
       if (map['hero_image_url']) setHeroImageUrl(map['hero_image_url'])
       if (map['whatsapp_delivery_number']) setWhatsappDeliveryNumber(map['whatsapp_delivery_number'])
       if (map['site_name']) setSiteName(map['site_name'])
@@ -817,6 +819,7 @@ export default function StaffPage() {
             initialSiteName={siteName}
             initialSiteIcon={JSON.stringify(siteIcon)}
             initialEstimatedWaitTime={estimatedWaitTime}
+            initialSettings={siteSettingsMap}
             onRefresh={load}
           />
         )}

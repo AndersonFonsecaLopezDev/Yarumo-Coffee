@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import { revalidatePublicContent } from '@/app/actions/revalidate'
+import { SITE_CONFIG } from '@/lib/site-config'
 
 type SettingsTabProps = {
   heroImageUrl: string
@@ -11,6 +12,7 @@ type SettingsTabProps = {
   initialSiteName?: string
   initialSiteIcon?: string
   initialEstimatedWaitTime?: string
+  initialSettings?: Record<string, string>
   onRefresh: () => void
 }
 
@@ -73,6 +75,7 @@ export default function SettingsTab({
   initialSiteName = 'Yarumo Coffee',
   initialSiteIcon,
   initialEstimatedWaitTime = '15–20 min',
+  initialSettings = {},
   onRefresh,
 }: SettingsTabProps) {
   const [supabase] = useState(() => createClient())
@@ -107,6 +110,39 @@ export default function SettingsTab({
   const [waitTimeInput, setWaitTimeInput] = useState(initialEstimatedWaitTime)
   const [waitTimeSaving, setWaitTimeSaving] = useState(false)
   const [waitTimeSuccess, setWaitTimeSuccess] = useState('')
+
+  // 1. Identidad y Textos de Portada
+  const [sloganEs, setSloganEs] = useState(initialSettings['business_slogan_es'] || SITE_CONFIG.slogan.es)
+  const [sloganEn, setSloganEn] = useState(initialSettings['business_slogan_en'] || SITE_CONFIG.slogan.en)
+  const [descEs, setDescEs] = useState(initialSettings['business_description_es'] || SITE_CONFIG.description.es)
+  const [descEn, setDescEn] = useState(initialSettings['business_description_en'] || SITE_CONFIG.description.en)
+  const [cityRegion, setCityRegion] = useState(initialSettings['business_city_region'] || SITE_CONFIG.cityRegion)
+  const [identitySaving, setIdentitySaving] = useState(false)
+  const [identitySuccess, setIdentitySuccess] = useState('')
+
+  // 2. Ubicación y Redes Sociales
+  const [addressStreet, setAddressStreet] = useState(initialSettings['business_address_street'] || SITE_CONFIG.address.street)
+  const [addressCity, setAddressCity] = useState(initialSettings['business_address_city'] || SITE_CONFIG.address.cityRegionFormatted)
+  const [scheduleWeekdays, setScheduleWeekdays] = useState(initialSettings['business_schedule_weekdays'] || SITE_CONFIG.schedule.weekdays.text)
+  const [scheduleSunday, setScheduleSunday] = useState(initialSettings['business_schedule_sunday'] || SITE_CONFIG.schedule.sunday.text)
+  const [instagramUrl, setInstagramUrl] = useState(initialSettings['instagram_url'] || SITE_CONFIG.social.instagram)
+  const [googleMapsUrl, setGoogleMapsUrl] = useState(initialSettings['google_maps_url'] || SITE_CONFIG.social.googleMaps)
+  const [googleReviewsUrl, setGoogleReviewsUrl] = useState(initialSettings['google_reviews_url'] || SITE_CONFIG.social.googleReviews)
+  const [locationSaving, setLocationSaving] = useState(false)
+  const [locationSuccess, setLocationSuccess] = useState('')
+
+  // 3. Colores de Marca
+  const [primaryColor, setPrimaryColor] = useState(initialSettings['brand_primary_color'] || SITE_CONFIG.colors.primary)
+  const [accentColor, setAccentColor] = useState(initialSettings['brand_accent_color'] || SITE_CONFIG.colors.accent)
+  const [colorsSaving, setColorsSaving] = useState(false)
+  const [colorsSuccess, setColorsSuccess] = useState('')
+
+  // 4. Datos Legales del Establecimiento
+  const [legalCompanyName, setLegalCompanyName] = useState(initialSettings['legal_company_name'] || initialSiteName || SITE_CONFIG.legal.companyName)
+  const [legalNit, setLegalNit] = useState(initialSettings['legal_nit'] || SITE_CONFIG.legal.nit)
+  const [legalContactEmail, setLegalContactEmail] = useState(initialSettings['legal_contact_email'] || SITE_CONFIG.legal.contactEmail)
+  const [legalSaving, setLegalSaving] = useState(false)
+  const [legalSuccess, setLegalSuccess] = useState('')
 
   // Error general o por sección
   const [error, setError] = useState('')
@@ -416,6 +452,145 @@ export default function SettingsTab({
     }
   }
 
+  async function saveIdentityTexts(e: React.FormEvent) {
+    e.preventDefault()
+    setIdentitySaving(true)
+    setError('')
+    setIdentitySuccess('')
+
+    const now = new Date().toISOString()
+    const rows = [
+      { key: 'business_slogan_es', value: sloganEs.trim(), updated_at: now },
+      { key: 'business_slogan_en', value: sloganEn.trim(), updated_at: now },
+      { key: 'business_description_es', value: descEs.trim(), updated_at: now },
+      { key: 'business_description_en', value: descEn.trim(), updated_at: now },
+      { key: 'business_city_region', value: cityRegion.trim(), updated_at: now },
+    ]
+
+    const { error: upsertErr } = await supabase.from('site_settings').upsert(rows)
+    setIdentitySaving(false)
+    if (upsertErr) {
+      setError('No se pudieron guardar los textos de identidad: ' + upsertErr.message)
+    } else {
+      setIdentitySuccess('¡Textos de identidad y portada actualizados con éxito!')
+      void revalidatePublicContent(['settings'])
+      onRefresh()
+      setTimeout(() => setIdentitySuccess(''), 4000)
+    }
+  }
+
+  async function saveLocationAndSocial(e: React.FormEvent) {
+    e.preventDefault()
+    setLocationSaving(true)
+    setError('')
+    setLocationSuccess('')
+
+    const now = new Date().toISOString()
+    const rows = [
+      { key: 'business_address_street', value: addressStreet.trim(), updated_at: now },
+      { key: 'business_address_city', value: addressCity.trim(), updated_at: now },
+      { key: 'business_schedule_weekdays', value: scheduleWeekdays.trim(), updated_at: now },
+      { key: 'business_schedule_sunday', value: scheduleSunday.trim(), updated_at: now },
+      { key: 'instagram_url', value: instagramUrl.trim(), updated_at: now },
+      { key: 'google_maps_url', value: googleMapsUrl.trim(), updated_at: now },
+      { key: 'google_reviews_url', value: googleReviewsUrl.trim(), updated_at: now },
+    ]
+
+    const { error: upsertErr } = await supabase.from('site_settings').upsert(rows)
+    setLocationSaving(false)
+    if (upsertErr) {
+      setError('No se pudo guardar la ubicación y redes sociales: ' + upsertErr.message)
+    } else {
+      setLocationSuccess('¡Ubicación, horarios y redes sociales actualizados con éxito!')
+      void revalidatePublicContent(['settings'])
+      onRefresh()
+      setTimeout(() => setLocationSuccess(''), 4000)
+    }
+  }
+
+  async function saveBrandColors(e: React.FormEvent) {
+    e.preventDefault()
+    setColorsSaving(true)
+    setError('')
+    setColorsSuccess('')
+
+    const hexRegex = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/
+    if (!hexRegex.test(primaryColor.trim()) || !hexRegex.test(accentColor.trim())) {
+      setColorsSaving(false)
+      setError('Ingresa colores hexadecimales válidos (ej. #183028 o #c9643b).')
+      return
+    }
+
+    const now = new Date().toISOString()
+    const rows = [
+      { key: 'brand_primary_color', value: primaryColor.trim(), updated_at: now },
+      { key: 'brand_accent_color', value: accentColor.trim(), updated_at: now },
+    ]
+
+    const { error: upsertErr } = await supabase.from('site_settings').upsert(rows)
+    setColorsSaving(false)
+    if (upsertErr) {
+      setError('No se pudieron guardar los colores de marca: ' + upsertErr.message)
+    } else {
+      setColorsSuccess('¡Colores de marca actualizados con éxito!')
+      void revalidatePublicContent(['settings'])
+      onRefresh()
+      setTimeout(() => setColorsSuccess(''), 4000)
+    }
+  }
+
+  async function resetBrandColors() {
+    setColorsSaving(true)
+    setError('')
+    setColorsSuccess('')
+
+    const defaultPrimary = SITE_CONFIG.colors.primary
+    const defaultAccent = SITE_CONFIG.colors.accent
+    const now = new Date().toISOString()
+
+    const { error: upsertErr } = await supabase.from('site_settings').upsert([
+      { key: 'brand_primary_color', value: defaultPrimary, updated_at: now },
+      { key: 'brand_accent_color', value: defaultAccent, updated_at: now },
+    ])
+
+    setColorsSaving(false)
+    if (upsertErr) {
+      setError('No se pudieron restablecer los colores: ' + upsertErr.message)
+    } else {
+      setPrimaryColor(defaultPrimary)
+      setAccentColor(defaultAccent)
+      setColorsSuccess('Colores restablecidos a los valores originales.')
+      void revalidatePublicContent(['settings'])
+      onRefresh()
+      setTimeout(() => setColorsSuccess(''), 4000)
+    }
+  }
+
+  async function saveLegalData(e: React.FormEvent) {
+    e.preventDefault()
+    setLegalSaving(true)
+    setError('')
+    setLegalSuccess('')
+
+    const now = new Date().toISOString()
+    const rows = [
+      { key: 'legal_company_name', value: legalCompanyName.trim(), updated_at: now },
+      { key: 'legal_nit', value: legalNit.trim(), updated_at: now },
+      { key: 'legal_contact_email', value: legalContactEmail.trim(), updated_at: now },
+    ]
+
+    const { error: upsertErr } = await supabase.from('site_settings').upsert(rows)
+    setLegalSaving(false)
+    if (upsertErr) {
+      setError('No se pudieron guardar los datos legales: ' + upsertErr.message)
+    } else {
+      setLegalSuccess('¡Datos legales del establecimiento actualizados con éxito!')
+      void revalidatePublicContent(['settings'])
+      onRefresh()
+      setTimeout(() => setLegalSuccess(''), 4000)
+    }
+  }
+
   return (
     <div className="tab-pane settings-tab-pane">
       <h2>Ajustes y Personalización del Sitio</h2>
@@ -601,6 +776,262 @@ export default function SettingsTab({
             </div>
             <button type="submit" className="btn btn-primary" disabled={waitTimeSaving}>
               {waitTimeSaving ? 'Guardando...' : 'Guardar Tiempo'}
+            </button>
+          </form>
+        </div>
+
+        {/* Identidad y Textos de Portada */}
+        <div className="card" style={{ padding: 24, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)' }}>
+          <h3>Identidad y Textos de Portada</h3>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: 12 }}>
+            Personaliza el eslogan bilingüe, la descripción principal del Hero / SEO y la región del establecimiento.
+          </p>
+          {identitySuccess && <div className="alert alert-success" style={{ marginBottom: 12 }}>{identitySuccess}</div>}
+          <form onSubmit={saveIdentityTexts} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Ciudad / Región (Eyebrow)</label>
+              <input
+                type="text"
+                className="input"
+                value={cityRegion}
+                onChange={(e) => setCityRegion(e.target.value)}
+                placeholder="Armenia · Quindío · Colombia"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Eslogan (Español)</label>
+              <input
+                type="text"
+                className="input"
+                value={sloganEs}
+                onChange={(e) => setSloganEs(e.target.value)}
+                placeholder="Donde cada taza cuenta una historia."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Eslogan (Inglés)</label>
+              <input
+                type="text"
+                className="input"
+                value={sloganEn}
+                onChange={(e) => setSloganEn(e.target.value)}
+                placeholder="Where every cup tells a story."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Descripción corta (Español)</label>
+              <textarea
+                className="input"
+                rows={2}
+                value={descEs}
+                onChange={(e) => setDescEs(e.target.value)}
+                placeholder="Descripción principal en español..."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Descripción corta (Inglés)</label>
+              <textarea
+                className="input"
+                rows={2}
+                value={descEn}
+                onChange={(e) => setDescEn(e.target.value)}
+                placeholder="Main description in English..."
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={identitySaving}>
+              {identitySaving ? 'Guardando...' : 'Guardar Identidad'}
+            </button>
+          </form>
+        </div>
+
+        {/* Ubicación y Redes Sociales */}
+        <div className="card" style={{ padding: 24, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)' }}>
+          <h3>Ubicación y Redes Sociales</h3>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: 12 }}>
+            Dirección física, horarios de atención y enlaces a redes sociales y reseñas del negocio.
+          </p>
+          {locationSuccess && <div className="alert alert-success" style={{ marginBottom: 12 }}>{locationSuccess}</div>}
+          <form onSubmit={saveLocationAndSocial} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Dirección física</label>
+              <input
+                type="text"
+                className="input"
+                value={addressStreet}
+                onChange={(e) => setAddressStreet(e.target.value)}
+                placeholder="Carrera 19 # 21 Norte-01 Local 1"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Ciudad y Departamento</label>
+              <input
+                type="text"
+                className="input"
+                value={addressCity}
+                onChange={(e) => setAddressCity(e.target.value)}
+                placeholder="Armenia, Quindío"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Horario entre semana / Sábados</label>
+              <input
+                type="text"
+                className="input"
+                value={scheduleWeekdays}
+                onChange={(e) => setScheduleWeekdays(e.target.value)}
+                placeholder="Lunes a Sábado · 8:00 a.m. – 8:00 p.m."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Horario Domingos y Festivos</label>
+              <input
+                type="text"
+                className="input"
+                value={scheduleSunday}
+                onChange={(e) => setScheduleSunday(e.target.value)}
+                placeholder="Domingos y Festivos · 9:00 a.m. – 7:00 p.m."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>URL de Instagram</label>
+              <input
+                type="url"
+                className="input"
+                value={instagramUrl}
+                onChange={(e) => setInstagramUrl(e.target.value)}
+                placeholder="https://www.instagram.com/..."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>URL de Google Maps</label>
+              <input
+                type="url"
+                className="input"
+                value={googleMapsUrl}
+                onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                placeholder="https://maps.app.goo.gl/..."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>URL de Reseñas en Google</label>
+              <input
+                type="url"
+                className="input"
+                value={googleReviewsUrl}
+                onChange={(e) => setGoogleReviewsUrl(e.target.value)}
+                placeholder="https://www.google.com/search?q=..."
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={locationSaving}>
+              {locationSaving ? 'Guardando...' : 'Guardar Ubicación y Redes'}
+            </button>
+          </form>
+        </div>
+
+        {/* Colores de Marca (Personalización Visual) */}
+        <div className="card" style={{ padding: 24, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)' }}>
+          <h3>Colores de Marca (Personalización Visual)</h3>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: 12 }}>
+            Personaliza los colores corporativos de la carta digital sin tocar código CSS.
+          </p>
+          {colorsSuccess && <div className="alert alert-success" style={{ marginBottom: 12 }}>{colorsSuccess}</div>}
+          <form onSubmit={saveBrandColors} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6 }}>Color Primario (Hex)</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  type="color"
+                  value={/^#[0-9A-Fa-f]{6}$/.test(primaryColor) ? primaryColor : '#183028'}
+                  onChange={(e) => setPrimaryColor(e.target.value)}
+                  style={{ width: 44, height: 40, padding: 2, borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', background: 'transparent' }}
+                  aria-label="Selector de color primario"
+                />
+                <input
+                  type="text"
+                  className="input"
+                  value={primaryColor}
+                  onChange={(e) => setPrimaryColor(e.target.value)}
+                  placeholder="#183028"
+                  maxLength={7}
+                />
+              </div>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 6 }}>Color de Acento (Hex)</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  type="color"
+                  value={/^#[0-9A-Fa-f]{6}$/.test(accentColor) ? accentColor : '#c9643b'}
+                  onChange={(e) => setAccentColor(e.target.value)}
+                  style={{ width: 44, height: 40, padding: 2, borderRadius: 8, border: '1px solid var(--border)', cursor: 'pointer', background: 'transparent' }}
+                  aria-label="Selector de color de acento"
+                />
+                <input
+                  type="text"
+                  className="input"
+                  value={accentColor}
+                  onChange={(e) => setAccentColor(e.target.value)}
+                  placeholder="#c9643b"
+                  maxLength={7}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="submit" className="btn btn-primary" disabled={colorsSaving}>
+                {colorsSaving ? 'Guardando...' : 'Guardar Colores'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={colorsSaving}
+                onClick={resetBrandColors}
+              >
+                Restablecer colores originales
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Datos Legales del Establecimiento */}
+        <div className="card" style={{ padding: 24, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)' }}>
+          <h3>Datos Legales del Establecimiento</h3>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: 12 }}>
+            Información del Responsable del Tratamiento de Datos (Ley 1581 de 2012) visible en Privacidad y Términos de Uso.
+          </p>
+          {legalSuccess && <div className="alert alert-success" style={{ marginBottom: 12 }}>{legalSuccess}</div>}
+          <form onSubmit={saveLegalData} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Razón Social / Nombre Legal</label>
+              <input
+                type="text"
+                className="input"
+                value={legalCompanyName}
+                onChange={(e) => setLegalCompanyName(e.target.value)}
+                placeholder="Ej. Inversiones Gastronómicas S.A.S."
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>NIT / Identificación Tributaria</label>
+              <input
+                type="text"
+                className="input"
+                value={legalNit}
+                onChange={(e) => setLegalNit(e.target.value)}
+                placeholder="Ej. 901.234.567-8"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Correo de contacto para Habeas Data / Privacidad</label>
+              <input
+                type="email"
+                className="input"
+                value={legalContactEmail}
+                onChange={(e) => setLegalContactEmail(e.target.value)}
+                placeholder="privacidad@establecimiento.com"
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={legalSaving}>
+              {legalSaving ? 'Guardando...' : 'Guardar Datos Legales'}
             </button>
           </form>
         </div>

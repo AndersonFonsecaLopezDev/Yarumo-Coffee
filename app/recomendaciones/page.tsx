@@ -2,18 +2,21 @@ import Header from '@/components/Header'
 import Footer from '@/components/Footer'
 import RecommendationForm from '@/components/RecommendationForm'
 import { createPublicClient } from '@/lib/supabase/public'
-import { GOOGLE_REVIEWS_URL } from '@/lib/site-url'
+import { getSiteBranding } from '@/lib/home-data'
 import { T } from '@/lib/i18n'
 import type { Metadata } from 'next'
 
 export const revalidate = 60
 
-export const metadata: Metadata = {
-  title: 'Opiniones y Recomendaciones · Yarumo Coffee',
-  description: 'Lee las experiencias de nuestros clientes y déjanos tu opinión sobre el café y la atención en Yarumo Coffee Armenia.',
-  alternates: {
-    canonical: '/recomendaciones',
-  },
+export async function generateMetadata(): Promise<Metadata> {
+  const { siteName } = await getSiteBranding()
+  return {
+    title: `Opiniones y Recomendaciones · ${siteName}`,
+    description: `Lee las experiencias de nuestros clientes y déjanos tu opinión sobre el café y la atención en ${siteName}.`,
+    alternates: {
+      canonical: '/recomendaciones',
+    },
+  }
 }
 
 type Recommendation = {
@@ -42,11 +45,18 @@ async function getPublishedRecommendations(): Promise<Recommendation[]> {
 }
 
 export default async function RecomendacionesPage() {
-  const recommendations = await getPublishedRecommendations()
+  const [recommendations, branding] = await Promise.all([
+    getPublishedRecommendations(),
+    getSiteBranding(),
+  ])
 
   return (
     <>
-      <Header />
+      <Header
+        siteName={branding.siteName}
+        siteIconUrl={branding.siteIcon?.['180'] || branding.siteIcon?.['512']}
+        instagramUrl={branding.instagram_url}
+      />
       <main style={{ maxWidth: 1080, margin: '0 auto', padding: '40px 20px 80px' }}>
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
           <span className="eyebrow"><T k="rec_eyebrow" /></span>
@@ -69,7 +79,7 @@ export default async function RecomendacionesPage() {
                 <T k="rec_recent_title_prefix" /> ({recommendations.length})
               </h2>
               <a
-                href={GOOGLE_REVIEWS_URL}
+                href={branding.google_reviews_url}
                 target="_blank"
                 rel="noreferrer"
                 style={{ fontSize: '0.85rem', color: 'var(--orange)', fontWeight: 700 }}

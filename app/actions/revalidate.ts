@@ -24,6 +24,8 @@ export async function revalidatePublicContent(_tags: string[] = ['menu', 'catego
     revalidatePath('/', 'layout')
     revalidatePath('/')
     revalidatePath('/recomendaciones')
+    revalidatePath('/privacidad')
+    revalidatePath('/terminos')
     revalidatePath('/producto/[id]', 'page')
     return { success: true }
   } catch (err) {

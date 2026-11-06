@@ -1,6 +1,8 @@
 'use client'
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { SITE_CONFIG } from '@/lib/site-config'
+import type { SiteBranding } from '@/lib/home-data'
 
 export type Language = 'es' | 'en'
 
@@ -41,6 +43,8 @@ const esTranslations = {
   footer_google_reviews: 'Reseñas de Google ↗',
   footer_google_aria: 'Abrir reseñas de Google de Yarumo Coffee',
   footer_instagram_aria: 'Abrir Instagram de Yarumo Coffee',
+  footer_privacy_policy: 'Política de Privacidad',
+  footer_terms_of_use: 'Términos de Uso',
 
   // VisitStrip
   visit_aria: 'Ubicación y horarios',
@@ -210,6 +214,10 @@ const esTranslations = {
   cart_err_name_req: 'Por favor ingresa tu nombre para el domicilio.',
   cart_err_address_req: 'Por favor ingresa tu dirección de entrega.',
   cart_err_phone_req: 'Por favor ingresa tu número de teléfono o celular.',
+  cart_legal_notice_prefix: 'Al confirmar tu pedido aceptas nuestros',
+  cart_legal_terms: 'Términos de Uso',
+  cart_legal_and: 'y',
+  cart_legal_privacy: 'Política de Privacidad',
 
   // CustomerOrderTracker
   tracker_aria: 'Seguimiento en vivo de tu pedido',
@@ -256,6 +264,10 @@ const esTranslations = {
   rec_table_ph: 'Ej: 3',
   rec_comment_label: 'Tu comentario *',
   rec_comment_ph: '¿Qué te pareció el café, la atención y el espacio?',
+  rec_consent_prefix: 'Acepto la',
+  rec_consent_privacy: 'Política de Tratamiento de Datos Personales',
+  rec_consent_and: 'y los',
+  rec_consent_terms: 'Términos de Uso',
   rec_submit_btn: 'Publicar recomendación',
   rec_submitting: 'Enviando...',
   rec_success_msg:
@@ -314,6 +326,8 @@ const enTranslations: Record<TranslationKey, string> = {
   footer_google_reviews: 'Google Reviews ↗',
   footer_google_aria: 'Open Yarumo Coffee Google reviews',
   footer_instagram_aria: 'Open Yarumo Coffee Instagram',
+  footer_privacy_policy: 'Privacy Policy',
+  footer_terms_of_use: 'Terms of Use',
 
   // VisitStrip
   visit_aria: 'Location and hours',
@@ -483,6 +497,10 @@ const enTranslations: Record<TranslationKey, string> = {
   cart_err_name_req: 'Please enter your name for delivery.',
   cart_err_address_req: 'Please enter your delivery address.',
   cart_err_phone_req: 'Please enter your phone number.',
+  cart_legal_notice_prefix: 'By confirming your order you accept our',
+  cart_legal_terms: 'Terms of Use',
+  cart_legal_and: 'and',
+  cart_legal_privacy: 'Privacy Policy',
 
   // CustomerOrderTracker
   tracker_aria: 'Live tracking of your order',
@@ -529,6 +547,10 @@ const enTranslations: Record<TranslationKey, string> = {
   rec_table_ph: 'E.g. 3',
   rec_comment_label: 'Your review *',
   rec_comment_ph: 'How was the coffee, service and space?',
+  rec_consent_prefix: 'I accept the',
+  rec_consent_privacy: 'Personal Data Processing Policy',
+  rec_consent_and: 'and the',
+  rec_consent_terms: 'Terms of Use',
   rec_submit_btn: 'Post review',
   rec_submitting: 'Submitting...',
   rec_success_msg:
@@ -553,16 +575,61 @@ export const translations = {
   en: enTranslations,
 }
 
+export const DEFAULT_BRANDING_CONTEXT: SiteBranding = {
+  siteName: SITE_CONFIG.name,
+  siteIcon: {
+    '512': '/icon-512.png',
+    '192': '/icon-192.png',
+    '180': '/apple-touch-icon.png',
+    '32': '/icon-32.png',
+  },
+  estimatedWaitTime: '15–20 min',
+  heroImageUrl: '/yarumo-cover-cafe.webp',
+  whatsappDeliveryNumber: SITE_CONFIG.phone.whatsapp,
+  business_slogan_es: SITE_CONFIG.slogan.es,
+  business_slogan_en: SITE_CONFIG.slogan.en,
+  business_description_es: SITE_CONFIG.description.es,
+  business_description_en: SITE_CONFIG.description.en,
+  business_city_region: SITE_CONFIG.cityRegion,
+  business_address_street: SITE_CONFIG.address.street,
+  business_address_city: SITE_CONFIG.address.cityRegionFormatted,
+  business_schedule_weekdays: SITE_CONFIG.schedule.weekdays.text,
+  business_schedule_sunday: SITE_CONFIG.schedule.sunday.text,
+  instagram_url: SITE_CONFIG.social.instagram,
+  google_maps_url: SITE_CONFIG.social.googleMaps,
+  google_reviews_url: SITE_CONFIG.social.googleReviews,
+  brand_primary_color: SITE_CONFIG.colors.primary,
+  brand_accent_color: SITE_CONFIG.colors.accent,
+  legal_company_name: SITE_CONFIG.legal.companyName,
+  legal_nit: SITE_CONFIG.legal.nit,
+  legal_contact_email: SITE_CONFIG.legal.contactEmail,
+}
+
+function splitSlogan(slogan: string, defaultFirst: string, defaultSecond: string): [string, string] {
+  const trimmed = slogan.trim()
+  if (!trimmed || trimmed === `${defaultFirst} ${defaultSecond}`) {
+    return [defaultFirst, defaultSecond]
+  }
+  const words = trimmed.split(/\s+/)
+  if (words.length <= 2) {
+    return [words[0] || defaultFirst, words.slice(1).join(' ') || '']
+  }
+  const mid = Math.ceil(words.length / 2)
+  return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')]
+}
+
 type I18nContextType = {
   language: Language
   setLanguage: (lang: Language) => void
   t: (key: TranslationKey) => string
+  branding: SiteBranding
 }
 
 const I18nContext = createContext<I18nContextType>({
   language: 'es',
   setLanguage: () => {},
   t: (key) => esTranslations[key] || key,
+  branding: DEFAULT_BRANDING_CONTEXT,
 })
 
 const langListeners = new Set<() => void>()
@@ -594,8 +661,21 @@ function getLangServerSnapshot(): Language {
   return 'es'
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({
+  children,
+  branding: initialBranding,
+}: {
+  children: ReactNode
+  branding?: Partial<SiteBranding>
+}) {
   const language = useSyncExternalStore(subscribeLang, getLangSnapshot, getLangServerSnapshot)
+  const resolvedBranding = useMemo<SiteBranding>(
+    () => ({
+      ...DEFAULT_BRANDING_CONTEXT,
+      ...initialBranding,
+    }),
+    [initialBranding],
+  )
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -614,13 +694,54 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }
 
   const t = useMemo(() => {
+    const [esTitle1, esTitle2] = splitSlogan(
+      resolvedBranding.business_slogan_es,
+      esTranslations.hero_title_1,
+      esTranslations.hero_title_2,
+    )
+    const [enTitle1, enTitle2] = splitSlogan(
+      resolvedBranding.business_slogan_en,
+      enTranslations.hero_title_1,
+      enTranslations.hero_title_2,
+    )
+
     return (key: TranslationKey): string => {
+      if (key === 'hero_eyebrow' && resolvedBranding.business_city_region) {
+        return resolvedBranding.business_city_region
+      }
+      if (key === 'hero_title_1') {
+        return language === 'en' ? enTitle1 : esTitle1
+      }
+      if (key === 'hero_title_2') {
+        return language === 'en' ? enTitle2 : esTitle2
+      }
+      if (key === 'hero_desc') {
+        return language === 'en'
+          ? resolvedBranding.business_description_en || enTranslations.hero_desc
+          : resolvedBranding.business_description_es || esTranslations.hero_desc
+      }
+      if (key === 'hero_origin_sub' && resolvedBranding.business_address_city) {
+        return resolvedBranding.business_address_city
+      }
+      if (key === 'visit_address_line1' && resolvedBranding.business_address_street) {
+        return resolvedBranding.business_address_street
+      }
+      if (key === 'visit_address_line2' && resolvedBranding.business_address_city) {
+        return resolvedBranding.business_address_city
+      }
+      if (key === 'footer_tagline') {
+        const slogan =
+          language === 'en'
+            ? resolvedBranding.business_slogan_en || enTranslations.hero_title_1 + ' ' + enTranslations.hero_title_2
+            : resolvedBranding.business_slogan_es || esTranslations.hero_title_1 + ' ' + esTranslations.hero_title_2
+        return `${resolvedBranding.siteName} · ${slogan}`
+      }
       return translations[language][key] || translations.es[key] || key
     }
-  }, [language])
+  }, [language, resolvedBranding])
 
   return (
-    <I18nContext.Provider value={{ language, setLanguage, t }}>
+    <I18nContext.Provider value={{ language, setLanguage, t, branding: resolvedBranding }}>
       {children}
     </I18nContext.Provider>
   )

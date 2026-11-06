@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useScrollLock } from '@/lib/use-scroll-lock'
 import { useI18n } from '@/lib/i18n'
@@ -41,7 +42,7 @@ export default function OrderCart({
   onClearCart,
   onOrderSuccess,
 }: OrderCartProps) {
-  const { t } = useI18n()
+  const { t, branding } = useI18n()
   const { confirm, ConfirmDialog } = useConfirm()
   const [isOpen, setIsOpen] = useState(false)
   const [orderNotes, setOrderNotes] = useState('')
@@ -84,7 +85,7 @@ export default function OrderCart({
         const dialog = dialogRef.current
         if (!dialog) return
         const focusables = dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
         )
         if (focusables.length === 0) return
         const first = focusables[0]
@@ -277,7 +278,7 @@ export default function OrderCart({
     // Decisión de diseño i18n: El mensaje a WhatsApp para el restaurante se mantiene en español
     // porque es recibido y procesado por el equipo de baristas y barra local en Armenia, Quindío.
     const lines = [
-      '*¡Hola Yarumo Coffee! Quiero hacer un pedido a domicilio:*',
+      `*¡Hola ${branding.siteName || 'Yarumo Coffee'}! Quiero hacer un pedido a domicilio:*`,
       '',
       `*Cliente:* ${customerName.trim()}`,
       `*Dirección:* ${deliveryAddress.trim()}`,
@@ -683,6 +684,25 @@ export default function OrderCart({
                       : `${t('cart_btn_send_table_prefix')} ${table?.label}`
                     : t('cart_btn_send_whatsapp_cta')}
                 </button>
+                <p
+                  style={{
+                    margin: '8px 0 0',
+                    fontSize: '11px',
+                    color: 'var(--text-muted)',
+                    textAlign: 'center',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {t('cart_legal_notice_prefix')}{' '}
+                  <Link href="/terminos" style={{ textDecoration: 'underline' }}>
+                    {t('cart_legal_terms')}
+                  </Link>{' '}
+                  {t('cart_legal_and')}{' '}
+                  <Link href="/privacidad" style={{ textDecoration: 'underline' }}>
+                    {t('cart_legal_privacy')}
+                  </Link>
+                  .
+                </p>
               </div>
             )}
           </div>

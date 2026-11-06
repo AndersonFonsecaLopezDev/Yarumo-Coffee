@@ -1,8 +1,13 @@
 import type { Metadata, Viewport } from 'next'
+import type { CSSProperties } from 'react'
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 import { fontSerif, fontSans } from '@/app/fonts'
 import { SITE_URL } from '@/lib/site-url'
+import { SITE_CONFIG } from '@/lib/site-config'
+import { getSiteBranding } from '@/lib/home-data'
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
+import { I18nProvider, T } from '@/lib/i18n'
 
 export const viewport: Viewport = {
   themeColor: [
@@ -13,12 +18,20 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
-import { getSiteBranding } from '@/lib/home-data'
-
 export async function generateMetadata(): Promise<Metadata> {
-  const { siteName, siteIcon } = await getSiteBranding()
+  const {
+    siteName,
+    siteIcon,
+    business_city_region,
+    business_description_es,
+    heroImageUrl,
+  } = await getSiteBranding()
+
   const pageTitle = `${siteName} · Menú Digital y Atención en Mesa`
-  const pageDescription = `Menú digital y atención en mesa de ${siteName} en Armenia, Quindío. Pide a tu mesa o a domicilio con café especial de origen.`
+  const pageDescription =
+    business_description_es ||
+    `Menú digital y atención en mesa de ${siteName} en ${business_city_region}. Pide a tu mesa o a domicilio con café especial de origen.`
+  const ogImage = heroImageUrl || '/yarumo-cover-cafe-og.webp'
 
   return {
     metadataBase: new URL(SITE_URL),
@@ -35,18 +48,18 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       title: pageTitle,
-      description: `Menú digital y atención en mesa de ${siteName} Armenia. Pide la cuenta o llama al mesero desde tu celular.`,
+      description: pageDescription,
       url: SITE_URL,
       siteName,
-      images: [{ url: '/yarumo-cover-cafe-og.webp', width: 1200, height: 630, alt: `Café de ${siteName} servido en mesa` }],
+      images: [{ url: ogImage, width: 1200, height: 630, alt: `Portada de ${siteName}` }],
       locale: 'es_CO',
       type: 'website',
     },
     twitter: {
       card: 'summary_large_image',
       title: pageTitle,
-      description: `Menú digital y atención en mesa de ${siteName} Armenia.`,
-      images: ['/yarumo-cover-cafe-og.webp'],
+      description: pageDescription,
+      images: [ogImage],
     },
   }
 }
@@ -63,17 +76,35 @@ const themeScript = `(function() {
   } catch (e) {}
 })();`
 
-import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
-import { I18nProvider, T } from '@/lib/i18n'
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const branding = await getSiteBranding()
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const customVars: Record<string, string> = {}
+  if (branding.brand_primary_color) {
+    customVars['--brand-primary'] = branding.brand_primary_color
+    if (branding.brand_primary_color.toLowerCase() !== SITE_CONFIG.colors.primary.toLowerCase()) {
+      customVars['--ink'] = branding.brand_primary_color
+    }
+  }
+  if (branding.brand_accent_color) {
+    customVars['--brand-accent'] = branding.brand_accent_color
+    if (branding.brand_accent_color.toLowerCase() !== SITE_CONFIG.colors.accent.toLowerCase()) {
+      customVars['--orange'] = branding.brand_accent_color
+    }
+  }
+
   return (
-    <html lang="es" className={`${fontSerif.variable} ${fontSans.variable}`} suppressHydrationWarning>
+    <html
+      lang="es"
+      className={`${fontSerif.variable} ${fontSans.variable}`}
+      style={Object.keys(customVars).length > 0 ? (customVars as CSSProperties) : undefined}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <I18nProvider>
+        <I18nProvider branding={branding}>
           <a href="#menu" className="skip-link"><T k="skip_link" /></a>
           {children}
           <Analytics />
