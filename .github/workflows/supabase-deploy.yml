@@ -41,4 +41,4 @@ jobs:
       - name: Link project
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
       - name: Apply migrations
-        run: supabase db push
+        run: supabase db push --include-all
