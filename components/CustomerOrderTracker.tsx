@@ -7,7 +7,6 @@ import { formatCop } from '@/lib/format'
 
 type CustomerOrderTrackerProps = {
   latestOrder: TableOrder | null
-  onRefresh?: () => void
 }
 
 export default function CustomerOrderTracker({ latestOrder }: CustomerOrderTrackerProps) {
@@ -26,8 +25,6 @@ export default function CustomerOrderTracker({ latestOrder }: CustomerOrderTrack
         return { step: 3, label: t('tracker_step_prep'), icon: '☕', desc: t('tracker_step_prep_desc') }
       case 'delivered':
         return { step: 4, label: t('tracker_step_deliv'), icon: '✓', desc: t('tracker_step_deliv_desc') }
-      case 'cancelled':
-        return { step: 0, label: t('tracker_step_cancel'), icon: '✕', desc: t('tracker_step_cancel_desc') }
       default:
         return { step: 1, label: status, icon: '☕', desc: '' }
     }

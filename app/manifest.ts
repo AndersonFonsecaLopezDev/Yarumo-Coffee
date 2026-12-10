@@ -1,19 +1,30 @@
 import type { MetadataRoute } from 'next'
 import { getSiteBranding } from '@/lib/home-data'
+import { isValidHexColor } from '@/lib/validation'
+
+function buildShortName(name: string): string {
+  const trimmed = name.trim()
+  if (trimmed.length <= 12) return trimmed
+  const firstWord = trimmed.split(/\s+/)[0] || trimmed
+  if (firstWord.length <= 12) return firstWord
+  return trimmed.slice(0, 12).trim()
+}
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
-  const { siteName, siteIcon } = await getSiteBranding()
+  const { siteName, siteIcon, business_city_region, brand_primary_color } = await getSiteBranding()
   const cleanName = siteName || 'Yarumo Coffee'
-  const shortName = cleanName.length <= 12 ? cleanName : cleanName.slice(0, 12).trim()
+  const shortName = buildShortName(cleanName)
+  const themeColor = isValidHexColor(brand_primary_color) ? brand_primary_color!.trim() : '#18362f'
+  const region = business_city_region || 'Armenia, Quindío'
 
   return {
     name: `${cleanName} · Menú Digital`,
     short_name: shortName,
-    description: `Menú digital y atención en mesa de ${cleanName} en Armenia, Quindío.`,
+    description: `Menú digital y atención en mesa de ${cleanName} en ${region}.`,
     start_url: '/?source=pwa',
     display: 'standalone',
-    background_color: '#18362f',
-    theme_color: '#18362f',
+    background_color: themeColor,
+    theme_color: themeColor,
     orientation: 'portrait',
     icons: [
       {

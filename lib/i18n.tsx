@@ -633,11 +633,13 @@ const I18nContext = createContext<I18nContextType>({
 })
 
 const langListeners = new Set<() => void>()
+let memoryLanguage: Language | null = null
 
 function subscribeLang(callback: () => void) {
   langListeners.add(callback)
   const onStorage = (e: StorageEvent) => {
     if (e.key === 'yarumo-lang') {
+      memoryLanguage = null
       callback()
     }
   }
@@ -654,11 +656,22 @@ function getLangSnapshot(): Language {
     const stored = localStorage.getItem('yarumo-lang')
     if (stored === 'es' || stored === 'en') return stored
   } catch {}
-  return 'es'
+  return memoryLanguage ?? 'es'
 }
 
 function getLangServerSnapshot(): Language {
   return 'es'
+}
+
+function setLanguageStore(lang: Language) {
+  memoryLanguage = lang
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('yarumo-lang', lang)
+    } catch {}
+    document.documentElement.lang = lang
+  }
+  langListeners.forEach((listener) => listener())
 }
 
 export function I18nProvider({
@@ -682,16 +695,6 @@ export function I18nProvider({
       document.documentElement.lang = language
     }
   }, [language])
-
-  const setLanguage = (lang: Language) => {
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('yarumo-lang', lang)
-        document.documentElement.lang = lang
-      } catch {}
-    }
-    langListeners.forEach((listener) => listener())
-  }
 
   const t = useMemo(() => {
     const [esTitle1, esTitle2] = splitSlogan(
@@ -740,11 +743,12 @@ export function I18nProvider({
     }
   }, [language, resolvedBranding])
 
-  return (
-    <I18nContext.Provider value={{ language, setLanguage, t, branding: resolvedBranding }}>
-      {children}
-    </I18nContext.Provider>
+  const contextValue = useMemo(
+    () => ({ language, setLanguage: setLanguageStore, t, branding: resolvedBranding }),
+    [language, t, resolvedBranding],
   )
+
+  return <I18nContext.Provider value={contextValue}>{children}</I18nContext.Provider>
 }
 
 export function useI18n() {

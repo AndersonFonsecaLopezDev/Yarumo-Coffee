@@ -1,6 +1,7 @@
 'use client'
 
 import { T, useI18n } from '@/lib/i18n'
+import { safeExternalUrl } from '@/lib/validation'
 import type { SiteBranding } from '@/lib/home-data'
 
 type VisitStripProps = {
@@ -8,13 +9,16 @@ type VisitStripProps = {
 }
 
 export default function VisitStrip({ branding: propBranding }: VisitStripProps = {}) {
-  const { branding: ctxBranding } = useI18n()
-  const googleMapsUrl = propBranding?.google_maps_url || ctxBranding.google_maps_url
+  const { t, branding: ctxBranding } = useI18n()
+  const googleMapsUrl = safeExternalUrl(
+    propBranding?.google_maps_url || ctxBranding.google_maps_url,
+    'https://maps.google.com',
+  )
   const weekdaysSchedule = propBranding?.business_schedule_weekdays || ctxBranding.business_schedule_weekdays
   const sundaySchedule = propBranding?.business_schedule_sunday || ctxBranding.business_schedule_sunday
 
   return (
-    <section className="visit-strip" id="visitanos" aria-label="Ubicación y horarios">
+    <section className="visit-strip" id="visitanos" aria-label={t('visit_aria')}>
       <div>
         <span className="eyebrow"><T k="visit_eyebrow" /></span>
         <h2>
@@ -37,7 +41,7 @@ export default function VisitStrip({ branding: propBranding }: VisitStripProps =
         <a
           href={googleMapsUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
         >
           <T k="visit_maps_cta" />
         </a>

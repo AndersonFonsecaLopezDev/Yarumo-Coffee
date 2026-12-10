@@ -45,11 +45,10 @@ export default function RecommendationForm() {
         }),
       })
 
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
-        setErrorMsg(data.error || t('rec_err_generic'))
-        setSubmitting(false)
+        setErrorMsg((data as { error?: string }).error || t('rec_err_generic'))
         return
       }
 
@@ -74,13 +73,13 @@ export default function RecommendationForm() {
       </p>
 
       {successMsg && (
-        <div style={{ background: 'rgba(217, 232, 106, 0.25)', border: '1px solid var(--lime)', padding: 14, borderRadius: 12, marginBottom: 16, color: 'var(--ink)' }}>
+        <div role="status" aria-live="polite" style={{ background: 'rgba(217, 232, 106, 0.25)', border: '1px solid var(--lime)', padding: 14, borderRadius: 12, marginBottom: 16, color: 'var(--ink)' }}>
           {successMsg}
         </div>
       )}
 
       {errorMsg && (
-        <div style={{ background: 'rgba(239, 128, 91, 0.15)', border: '1px solid var(--orange)', padding: 14, borderRadius: 12, marginBottom: 16, color: 'var(--orange)' }}>
+        <div role="alert" style={{ background: 'rgba(239, 128, 91, 0.15)', border: '1px solid var(--orange)', padding: 14, borderRadius: 12, marginBottom: 16, color: 'var(--orange)' }}>
           {errorMsg}
         </div>
       )}
@@ -94,6 +93,8 @@ export default function RecommendationForm() {
             id="rec-name"
             type="text"
             required
+            minLength={2}
+            maxLength={80}
             placeholder={t('rec_name_ph')}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -110,6 +111,8 @@ export default function RecommendationForm() {
               <button
                 key={star}
                 type="button"
+                role="radio"
+                aria-checked={rating === star}
                 onClick={() => setRating(star)}
                 onMouseEnter={() => setHoverRating(star)}
                 onMouseLeave={() => setHoverRating(0)}
@@ -134,6 +137,7 @@ export default function RecommendationForm() {
           <input
             id="rec-table"
             type="text"
+            maxLength={20}
             placeholder={t('rec_table_ph')}
             value={tableNumber}
             onChange={(e) => setTableNumber(e.target.value)}
@@ -154,6 +158,7 @@ export default function RecommendationForm() {
             id="rec-comment"
             required
             rows={3}
+            minLength={5}
             maxLength={500}
             placeholder={t('rec_comment_ph')}
             value={comment}

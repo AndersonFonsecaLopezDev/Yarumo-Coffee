@@ -7,9 +7,12 @@ export default defineConfig([
   ...nextTs,
   globalIgnores([
     '.next/**',
+    '.lighthouseci/**',
     'out/**',
     'build/**',
     'node_modules/**',
+    'playwright-report/**',
+    'test-results/**',
     'next-env.d.ts',
   ]),
 ])

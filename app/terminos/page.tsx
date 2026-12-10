@@ -28,6 +28,9 @@ export default async function TerminosPage() {
     legal_contact_email,
   } = branding
 
+  const safeEmail = (legal_contact_email || '').replace(/[\r\n\s]/g, '')
+  const mailtoHref = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail) ? `mailto:${safeEmail}` : '#'
+
   return (
     <>
       <Header
@@ -35,7 +38,7 @@ export default async function TerminosPage() {
         siteIconUrl={branding.siteIcon?.['180'] || branding.siteIcon?.['512']}
         instagramUrl={branding.instagram_url}
       />
-      <main style={{ maxWidth: 840, margin: '0 auto', padding: '40px 20px 80px' }}>
+      <main id="main-content" style={{ maxWidth: 840, margin: '0 auto', padding: '40px 20px 80px' }}>
         <div style={{ marginBottom: 24 }}>
           <Link href="/" className="btn btn-outline">
             ← Volver a la carta digital
@@ -125,7 +128,7 @@ export default async function TerminosPage() {
             </h2>
             <p style={{ color: 'var(--text-muted)' }}>
               {siteName} procura mantener la plataforma disponible de forma continua; sin embargo, no garantiza la ausencia de interrupciones derivadas de fallas de conectividad a internet del usuario, mantenimiento programado o servicios externos de terceros (como WhatsApp, Google Maps o Instagram). Para cualquier duda o soporte relacionado con estos términos, puedes escribirnos a{' '}
-              <a href={`mailto:${legal_contact_email}`} style={{ textDecoration: 'underline', fontWeight: 600 }}>
+              <a href={mailtoHref} style={{ textDecoration: 'underline', fontWeight: 600 }}>
                 {legal_contact_email}
               </a>.
             </p>

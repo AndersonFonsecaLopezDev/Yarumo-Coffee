@@ -6,6 +6,7 @@ import { fontSerif, fontSans } from '@/app/fonts'
 import { SITE_URL } from '@/lib/site-url'
 import { SITE_CONFIG } from '@/lib/site-config'
 import { getSiteBranding } from '@/lib/home-data'
+import { isValidHexColor } from '@/lib/validation'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import { I18nProvider, T } from '@/lib/i18n'
 
@@ -35,9 +36,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(SITE_URL),
-    alternates: {
-      canonical: '/',
-    },
     title: pageTitle,
     description: pageDescription,
     manifest: '/manifest.webmanifest',
@@ -80,16 +78,18 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const branding = await getSiteBranding()
 
   const customVars: Record<string, string> = {}
-  if (branding.brand_primary_color) {
-    customVars['--brand-primary'] = branding.brand_primary_color
-    if (branding.brand_primary_color.toLowerCase() !== SITE_CONFIG.colors.primary.toLowerCase()) {
-      customVars['--ink'] = branding.brand_primary_color
+  if (isValidHexColor(branding.brand_primary_color)) {
+    const primary = branding.brand_primary_color!.trim()
+    customVars['--brand-primary'] = primary
+    if (primary.toLowerCase() !== SITE_CONFIG.colors.primary.toLowerCase()) {
+      customVars['--ink'] = primary
     }
   }
-  if (branding.brand_accent_color) {
-    customVars['--brand-accent'] = branding.brand_accent_color
-    if (branding.brand_accent_color.toLowerCase() !== SITE_CONFIG.colors.accent.toLowerCase()) {
-      customVars['--orange'] = branding.brand_accent_color
+  if (isValidHexColor(branding.brand_accent_color)) {
+    const accent = branding.brand_accent_color!.trim()
+    customVars['--brand-accent'] = accent
+    if (accent.toLowerCase() !== SITE_CONFIG.colors.accent.toLowerCase()) {
+      customVars['--orange'] = accent
     }
   }
 
@@ -105,7 +105,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body>
         <I18nProvider branding={branding}>
-          <a href="#menu" className="skip-link"><T k="skip_link" /></a>
+          <a href="#main-content" className="skip-link"><T k="skip_link" /></a>
           {children}
           <Analytics />
           <ServiceWorkerRegister />

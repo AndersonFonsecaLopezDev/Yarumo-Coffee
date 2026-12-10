@@ -109,7 +109,7 @@ test.describe('Actividad: Métodos de pago por comanda y Resumen de Ventas Diari
     page,
   }) => {
     let failPaymentUpdate = false
-    let lastPaymentPayload: Record<string, unknown> | null = null
+    const paymentPayloads: Array<Record<string, unknown>> = []
 
     await mockStaffSession(page, {
       orders: SAMPLE_ORDERS,
@@ -117,7 +117,10 @@ test.describe('Actividad: Métodos de pago por comanda y Resumen de Ventas Diari
     })
 
     await page.route(/.*\/rest\/v1\/rpc\/update_order_payment_method.*/, async (route) => {
-      lastPaymentPayload = route.request().postDataJSON() as Record<string, unknown>
+      const json = route.request().postDataJSON()
+      if (json && typeof json === 'object') {
+        paymentPayloads.push(json as Record<string, unknown>)
+      }
       if (failPaymentUpdate) {
         await route.fulfill({
           status: 500,
@@ -137,7 +140,7 @@ test.describe('Actividad: Métodos de pago por comanda y Resumen de Ventas Diari
     await expect(orderCard).toBeVisible()
     await orderCard.getByRole('button', { name: /Tarjeta/i }).click()
     await expect(orderCard.getByTestId('payment-method-badge')).toHaveText('Tarjeta')
-    expect(lastPaymentPayload?.p_payment_method).toBe('card')
+    expect(paymentPayloads.at(-1)?.p_payment_method).toBe('card')
 
     // 2. Simular fallo de red/servidor -> rollback al valor previo + mensaje de error
     failPaymentUpdate = true

@@ -3,6 +3,7 @@ import Footer from '@/components/Footer'
 import RecommendationForm from '@/components/RecommendationForm'
 import { createPublicClient } from '@/lib/supabase/public'
 import { getSiteBranding } from '@/lib/home-data'
+import { safeExternalUrl } from '@/lib/validation'
 import { T } from '@/lib/i18n'
 import type { Metadata } from 'next'
 
@@ -31,15 +32,20 @@ type Recommendation = {
 async function getPublishedRecommendations(): Promise<Recommendation[]> {
   try {
     const supabase = createPublicClient()
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('recommendations')
       .select('id, name, rating, comment, table_number, created_at')
       .eq('status', 'published')
       .order('created_at', { ascending: false })
       .limit(50)
 
+    if (error) {
+      console.error('Error loading published recommendations:', error.message)
+      return []
+    }
     return (data || []) as Recommendation[]
-  } catch {
+  } catch (err) {
+    console.error('Unexpected error loading recommendations:', err)
     return []
   }
 }
@@ -57,7 +63,7 @@ export default async function RecomendacionesPage() {
         siteIconUrl={branding.siteIcon?.['180'] || branding.siteIcon?.['512']}
         instagramUrl={branding.instagram_url}
       />
-      <main style={{ maxWidth: 1080, margin: '0 auto', padding: '40px 20px 80px' }}>
+      <main id="main-content" style={{ maxWidth: 1080, margin: '0 auto', padding: '40px 20px 80px' }}>
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
           <span className="eyebrow"><T k="rec_eyebrow" /></span>
           <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', margin: '8px 0 12px' }}>
@@ -79,9 +85,9 @@ export default async function RecomendacionesPage() {
                 <T k="rec_recent_title_prefix" /> ({recommendations.length})
               </h2>
               <a
-                href={branding.google_reviews_url}
+                href={safeExternalUrl(branding.google_reviews_url, 'https://maps.google.com')}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 style={{ fontSize: '0.85rem', color: 'var(--orange)', fontWeight: 700 }}
               >
                 Google Reviews ↗
@@ -94,7 +100,9 @@ export default async function RecomendacionesPage() {
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {recommendations.map((rec) => (
+                {recommendations.map((rec) => {
+                  const clampedRating = Math.min(5, Math.max(0, Math.round(Number(rec.rating) || 0)))
+                  return (
                   <article
                     key={rec.id}
                     style={{
@@ -114,21 +122,22 @@ export default async function RecomendacionesPage() {
                           </small>
                         )}
                       </div>
-                      <div style={{ color: 'var(--orange)', fontSize: '0.9rem' }} aria-label={`${rec.rating} / 5`}>
-                        {'★'.repeat(rec.rating)}{'☆'.repeat(5 - rec.rating)}
+                      <div style={{ color: 'var(--orange)', fontSize: '0.9rem' }} aria-label={`${clampedRating} / 5`}>
+                        {'★'.repeat(clampedRating)}{'☆'.repeat(5 - clampedRating)}
                       </div>
                     </div>
                     <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                       {rec.comment}
                     </p>
                   </article>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
         </div>
       </main>
-      <Footer />
+      <Footer branding={branding} />
     </>
   )
 }

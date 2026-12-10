@@ -28,6 +28,9 @@ export default async function PrivacidadPage() {
     legal_contact_email,
   } = branding
 
+  const safeEmail = (legal_contact_email || '').replace(/[\r\n\s]/g, '')
+  const mailtoHref = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail) ? `mailto:${safeEmail}` : '#'
+
   return (
     <>
       <Header
@@ -35,7 +38,7 @@ export default async function PrivacidadPage() {
         siteIconUrl={branding.siteIcon?.['180'] || branding.siteIcon?.['512']}
         instagramUrl={branding.instagram_url}
       />
-      <main style={{ maxWidth: 840, margin: '0 auto', padding: '40px 20px 80px' }}>
+      <main id="main-content" style={{ maxWidth: 840, margin: '0 auto', padding: '40px 20px 80px' }}>
         <div style={{ marginBottom: 24 }}>
           <Link href="/" className="btn btn-outline">
             ← Volver a la carta digital
@@ -75,7 +78,7 @@ export default async function PrivacidadPage() {
               <li><strong>NIT / Identificación tributaria:</strong> {legal_nit}</li>
               <li><strong>Domicilio y dirección física:</strong> {business_address_street}, {business_address_city}</li>
               <li><strong>Correo electrónico para Habeas Data:</strong>{' '}
-                <a href={`mailto:${legal_contact_email}`} style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                <a href={mailtoHref} style={{ textDecoration: 'underline', fontWeight: 600 }}>
                   {legal_contact_email}
                 </a>
               </li>
@@ -163,7 +166,7 @@ export default async function PrivacidadPage() {
                 margin: '12px 0',
               }}
             >
-              <div><strong>Correo electrónico de contacto:</strong> <a href={`mailto:${legal_contact_email}`} style={{ textDecoration: 'underline' }}>{legal_contact_email}</a></div>
+              <div><strong>Correo electrónico de contacto:</strong> <a href={mailtoHref} style={{ textDecoration: 'underline' }}>{legal_contact_email}</a></div>
               <div><strong>Atención presencial:</strong> {business_address_street}, {business_address_city}</div>
             </div>
             <p style={{ color: 'var(--text-muted)' }}>

@@ -4,31 +4,46 @@ import { revalidatePath } from 'next/cache'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 
 /**
- * Invalida las rutas del menú público tras mutaciones en el panel de staff.
+ * Invalida selectivamente las rutas del menú público tras mutaciones en el panel de staff.
  * Solo puede ser ejecutada por usuarios autenticados con rol de staff.
  */
-export async function revalidatePublicContent(_tags: string[] = ['menu', 'categories', 'promotions', 'settings']) {
+export async function revalidatePublicContent(
+  tags: string[] = ['menu', 'categories', 'promotions', 'settings'],
+) {
   try {
     const supabase = await createServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabase.auth.getUser()
+    if (authErr || !user) {
       return { error: 'No autorizado' }
     }
 
-    // Comprobar rol de staff
-    const { data: isStaff } = await supabase.rpc('is_staff')
-    if (!isStaff) {
+    // Comprobar rol de staff (fail-closed si el RPC falla)
+    const { data: isStaff, error: roleErr } = await supabase.rpc('is_staff')
+    if (roleErr || !isStaff) {
       return { error: 'Permisos insuficientes' }
     }
-    void _tags
-    revalidatePath('/', 'layout')
-    revalidatePath('/')
-    revalidatePath('/recomendaciones')
-    revalidatePath('/privacidad')
-    revalidatePath('/terminos')
-    revalidatePath('/producto/[id]', 'page')
+
+    const tagSet = new Set(tags)
+    if (tagSet.has('settings')) {
+      revalidatePath('/', 'layout')
+      revalidatePath('/privacidad')
+      revalidatePath('/terminos')
+      revalidatePath('/manifest.webmanifest')
+    }
+    if (tagSet.has('menu') || tagSet.has('categories') || tagSet.has('promotions')) {
+      revalidatePath('/')
+      revalidatePath('/producto/[id]', 'page')
+      revalidatePath('/sitemap.xml')
+    }
+    if (tagSet.has('recommendations')) {
+      revalidatePath('/recomendaciones')
+    }
     return { success: true }
   } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Error al revalidar' }
+    console.error('Error en revalidatePublicContent:', err)
+    return { error: 'No se pudo revalidar el contenido público.' }
   }
 }

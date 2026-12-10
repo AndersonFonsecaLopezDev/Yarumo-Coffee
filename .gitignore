@@ -8,11 +8,14 @@ out
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+/.lighthouseci/
 *.tsbuildinfo
 
 # Copias de seguridad de base de datos
 /backups/
 *.sql
+!supabase/*.sql
 !supabase/migrations/*.sql
 *.sql.gz
+*.sql.gz.gpg
 *.tar.gz

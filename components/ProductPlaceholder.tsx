@@ -1,10 +1,17 @@
+'use client'
+
 import { memo } from 'react'
+import { useI18n } from '@/lib/i18n'
 
 export const ProductPlaceholder = memo(function ProductPlaceholder({
   category,
 }: {
   category?: string
 }) {
+  const { language, branding } = useI18n()
+  const brandTitle = (branding.siteName || 'Yarumo Coffee').toUpperCase()
+  const brandTag = language === 'en' ? 'Specialty Coffee' : 'Café de Especialidad'
+
   return (
     <div className="product-brand-placeholder" aria-hidden="true">
       <div className="placeholder-pattern-bg">
@@ -70,8 +77,8 @@ export const ProductPlaceholder = memo(function ProductPlaceholder({
       </div>
 
       <div className="placeholder-brand-label">
-        <span className="placeholder-brand-tag">Café de Especialidad</span>
-        <span className="placeholder-brand-title">YARUMO COFFEE</span>
+        <span className="placeholder-brand-tag">{brandTag}</span>
+        <span className="placeholder-brand-title">{brandTitle}</span>
         {category && <span className="placeholder-cat-hint">{category}</span>}
       </div>
     </div>

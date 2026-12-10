@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useSyncExternalStore } from 'react'
+import { useI18n } from '@/lib/i18n'
 
 const emptySubscribe = () => () => {}
 
@@ -26,6 +27,7 @@ function getInitialTheme(): 'light' | 'dark' {
 
 export default function ThemeToggle() {
   const isMounted = useIsMounted()
+  const { language } = useI18n()
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
 
   // Sincronizar dinámicamente con el sistema operativo si el usuario aún no ha guardado una elección manual
@@ -57,13 +59,34 @@ export default function ThemeToggle() {
 
   if (!isMounted) return null
 
+  const label =
+    language === 'en'
+      ? theme === 'dark'
+        ? 'Dark'
+        : 'Light'
+      : theme === 'dark'
+        ? 'Oscuro'
+        : 'Claro'
+  const title =
+    language === 'en'
+      ? theme === 'dark'
+        ? 'Switch to light mode'
+        : 'Switch to dark mode'
+      : theme === 'dark'
+        ? 'Cambiar a modo claro'
+        : 'Cambiar a modo oscuro'
+  const ariaLabel =
+    language === 'en'
+      ? `${title}. Current mode: ${label}`
+      : `${title}. Modo actual: ${label}`
+
   return (
     <button
       type="button"
       className="theme-toggle-btn"
       onClick={toggle}
-      title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-      aria-label={`Cambiar a modo ${theme === 'dark' ? 'claro' : 'oscuro'}. Modo actual: ${theme === 'dark' ? 'Oscuro' : 'Claro'}`}
+      title={title}
+      aria-label={ariaLabel}
     >
       {theme === 'dark' ? (
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -82,7 +105,7 @@ export default function ThemeToggle() {
           <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
         </svg>
       )}
-      <span className="theme-toggle-label">{theme === 'dark' ? 'Oscuro' : 'Claro'}</span>
+      <span className="theme-toggle-label">{label}</span>
     </button>
   )
 }

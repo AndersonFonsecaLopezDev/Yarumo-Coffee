@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import ThemeToggle from '@/components/ThemeToggle'
 import { useI18n } from '@/lib/i18n'
+import { safeExternalUrl } from '@/lib/validation'
 
 function subscribeToLocation(callback: () => void) {
   window.addEventListener('popstate', callback)
@@ -39,7 +40,7 @@ export default function Header({ siteName: propSiteName, siteIconUrl: propSiteIc
   const { language, setLanguage, t, branding } = useI18n()
   const siteName = propSiteName || branding.siteName || 'Yarumo Coffee'
   const siteIconUrl = propSiteIconUrl || branding.siteIcon?.['180'] || branding.siteIcon?.['512'] || '/yarumo-logo.webp'
-  const instagramUrl = propInstagramUrl || branding.instagram_url
+  const instagramUrl = safeExternalUrl(propInstagramUrl || branding.instagram_url, 'https://instagram.com')
   const tableLabel = useSyncExternalStore(
     subscribeToLocation,
     getTableSnapshot,
@@ -111,7 +112,7 @@ export default function Header({ siteName: propSiteName, siteIconUrl: propSiteIc
           className="instagram-link"
           href={instagramUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           aria-label={t('instagram_aria')}
           title={`Instagram ${siteName}`}
         >

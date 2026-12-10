@@ -64,13 +64,13 @@ Si en el futuro se usa un dominio propio, hay que actualizar **ambos** valores: 
 
 ## Modo oscuro
 
-`app/globals.css` y `app/visual.css` respetan `prefers-color-scheme: dark` del sistema (sin toggle manual) a través de variables semánticas (`--surface`, `--surface-card`, `--text`, `--text-muted`, `--border`) que se redefinen en modo oscuro. Las franjas decorativas de marca (hero, tira de visita, notificaciones, footer, categoría activa) siguen siempre con el verde oscuro de marca, en ambos temas, por diseño. El panel `/staff` no está cubierto por este cambio.
+`app/globals.css`, `app/visual.css` y `app/staff.css` soportan modo claro y oscuro mediante el componente `ThemeToggle` (`localStorage['yarumo-theme']` y `data-theme="light" | "dark"`, con fallback automático a `prefers-color-scheme: dark`), redefiniendo las variables semánticas (`--surface`, `--surface-card`, `--text`, `--text-muted`, `--border`). Las franjas de marca conservan la identidad visual oscura de Yarumo Coffee en ambos temas.
 
 ## Monitoreo y analítica (Implementado)
 
 La monitorización en producción y la analítica están completamente integradas:
 
-- **Sentry**: Integrado mediante `@sentry/nextjs` con captura de excepciones en `app/error.tsx` y configuración en `sentry.client.config.ts`, `sentry.server.config.ts` y `sentry.edge.config.ts`. Si no hay DSN configurado, opera con fallback silencioso sin romper la ejecución local. En el panel de Vercel, agregar las variables de entorno `SENTRY_DSN` y `NEXT_PUBLIC_SENTRY_DSN` (así como `SENTRY_ORG` y `SENTRY_PROJECT` si se habilitan source maps en build).
+- **Sentry**: Integrado mediante `@sentry/nextjs` con hooks oficiales de Next.js 16 (`instrumentation.ts`, `instrumentation-client.ts`, `app/global-error.tsx`), captura de excepciones en `app/error.tsx` y rutas API críticas, y configuración en `sentry.client.config.ts`, `sentry.server.config.ts` y `sentry.edge.config.ts`. Si no hay DSN configurado, opera con fallback silencioso sin romper la ejecución local. En el panel de Vercel, agregar las variables de entorno `SENTRY_DSN` y `NEXT_PUBLIC_SENTRY_DSN` (así como `SENTRY_ORG` y `SENTRY_PROJECT` si se habilitan source maps en build).
 - **Vercel Analytics**: Integrado en `app/layout.tsx` mediante `@vercel/analytics/next` y admitido en la Content Security Policy (CSP) en `next.config.ts`. Para activarlo en producción, simplemente habilita "Analytics" en el dashboard del proyecto en Vercel.
 
 ## Nuevas características y migraciones recientes
