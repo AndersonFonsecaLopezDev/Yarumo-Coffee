@@ -386,6 +386,12 @@ h1 em, h2 em, h3 em {
   border-radius: var(--radius-full);
 }
 
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(224, 90, 43, 0.45); }
+  70% { box-shadow: 0 0 0 6px rgba(224, 90, 43, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(224, 90, 43, 0); }
+}
+
 .header-table-badge .table-indicator-dot {
   width: 7px;
   height: 7px;
@@ -947,8 +953,15 @@ h1 em, h2 em, h3 em {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .category-scroll-container.has-any-overflow .category-tabs {
+    padding-left: 46px;
+    padding-right: 46px;
+    scroll-padding-left: 48px;
+    scroll-padding-right: 48px;
+  }
+
   .category-scroll-btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     position: absolute;
@@ -957,15 +970,22 @@ h1 em, h2 em, h3 em {
     z-index: 10;
     width: 36px;
     height: 36px;
+    padding: 0;
+    margin: 0;
     border-radius: 50%;
     background: var(--surface-card);
     border: 1px solid var(--border);
     color: var(--text);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
     cursor: pointer;
-    font-size: 22px;
+    font-size: 16px;
     line-height: 1;
     transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+  }
+
+  .category-scroll-btn svg {
+    display: block;
+    flex-shrink: 0;
   }
 
   .category-scroll-btn:hover {
@@ -980,19 +1000,20 @@ h1 em, h2 em, h3 em {
   }
 
   .category-scroll-left {
-    left: -12px;
+    left: 4px;
   }
 
   .category-scroll-right {
-    right: -12px;
+    right: 4px;
   }
 }
 
 .category-tabs {
   display: flex;
+  align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding: 4px 6px 8px;
+  padding: 6px 8px;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
@@ -1384,24 +1405,7 @@ h1 em, h2 em, h3 em {
   text-align: center;
 }
 
-.item-share-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  font-size: 16px;
-  transition: color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
-}
-
-.item-share-btn:hover {
-  color: #25d366;
-  border-color: #25d366;
-  transform: scale(1.08);
-}
+/* (.item-share-btn consolidado al final del archivo) */
 
 /* ==========================================================================
    FLOATING CART BUTTON & BADGE
@@ -2841,7 +2845,7 @@ h1 em, h2 em, h3 em {
   font-size: 0.88rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface-card);
   color: var(--text);
   outline: none;
   transition: border-color var(--transition-fast);
@@ -2936,5 +2940,61 @@ h1 em, h2 em, h3 em {
 
 .category-tab:hover svg {
   transform: scale(1.12);
+}
+
+/* ==========================================================================
+   SYSTEM STATES: LOADING, NOT-FOUND & ERROR PAGES
+   ========================================================================== */
+.content {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 20px 72px;
+}
+
+.section-top {
+  margin-bottom: 24px;
+}
+
+.empty-state {
+  max-width: 520px;
+  margin: 32px auto;
+  padding: 40px 28px;
+  text-align: center;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 18px);
+  box-shadow: var(--shadow-sm);
+}
+
+.empty-state-icon {
+  font-size: 2.5rem;
+  margin-bottom: 12px;
+  line-height: 1;
+}
+
+.empty-state h1 {
+  margin: 0 0 10px;
+  font-size: 1.5rem;
+  color: var(--text);
+}
+
+.empty-state p {
+  margin: 0 0 22px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.skeleton-block {
+  display: block;
+  border-radius: 10px;
+  background: var(--surface-muted, rgba(128, 128, 128, 0.14));
+}
+
+.skeleton-item {
+  display: block;
+  min-height: 220px;
+  border-radius: 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
 }
 

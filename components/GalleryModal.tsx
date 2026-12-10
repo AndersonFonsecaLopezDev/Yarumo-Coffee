@@ -35,8 +35,9 @@ export default function GalleryModal({
   const [baristaNotes, setBaristaNotes] = useState<string>('')
   const [isAddedRecently, setIsAddedRecently] = useState(false)
   const [noteSavedNotice, setNoteSavedNotice] = useState(false)
-  const addedTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const noteSavedTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const [optionValidationError, setOptionValidationError] = useState('')
+  const addedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const noteSavedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     return () => {
@@ -44,6 +45,7 @@ export default function GalleryModal({
       if (noteSavedTimeoutRef.current) clearTimeout(noteSavedTimeoutRef.current)
     }
   }, [])
+
   const [selectedChoicesByGroup, setSelectedChoicesByGroup] = useState<Record<string, string[]>>({})
   const [prevItemKey, setPrevItemKey] = useState<string | null>(null)
 
@@ -51,12 +53,17 @@ export default function GalleryModal({
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
 
+  // Deduplicar URLs para evitar claves duplicadas en miniaturas
   const images = useMemo(() => {
-    return item ? ([item.image_url, ...(item.gallery_urls || [])].filter(Boolean) as string[]) : []
+    if (!item) return []
+    return Array.from(new Set([item.image_url, ...(item.gallery_urls || [])].filter(Boolean) as string[]))
   }, [item])
 
   if (item?.id !== prevItemKey) {
     setPrevItemKey(item?.id ?? null)
+    setActiveImageIndex(0)
+    setBaristaNotes('')
+    setOptionValidationError('')
     const initial: Record<string, string[]> = {}
     if (item?.option_groups) {
       for (const group of item.option_groups) {
@@ -75,7 +82,9 @@ export default function GalleryModal({
     let delta = 0
     const ids: string[] = []
     const choicesList: MenuItemOptionChoice[] = []
-    if (!item?.option_groups) return { extraDelta: 0, selectedChoiceIds: ids, selectedChoicesList: choicesList }
+    if (!item?.option_groups) {
+      return { extraDelta: 0, selectedChoiceIds: ids, selectedChoicesList: choicesList }
+    }
 
     for (const group of item.option_groups) {
       const currentIds = selectedChoicesByGroup[group.id] || []
@@ -102,6 +111,9 @@ export default function GalleryModal({
     closeButtonRef.current?.focus()
 
     function handleKeyDown(event: KeyboardEvent) {
+      const targetTag = (event.target as HTMLElement | null)?.tagName
+      const isEditingField = targetTag === 'INPUT' || targetTag === 'TEXTAREA'
+
       if (event.key === 'Escape') {
         onClose()
       } else if (event.key === 'Tab') {
@@ -124,9 +136,9 @@ export default function GalleryModal({
             first.focus()
           }
         }
-      } else if (event.key === 'ArrowRight' && images.length > 1) {
+      } else if (!isEditingField && event.key === 'ArrowRight' && images.length > 1) {
         setActiveImageIndex((prev) => (prev + 1) % images.length)
-      } else if (event.key === 'ArrowLeft' && images.length > 1) {
+      } else if (!isEditingField && event.key === 'ArrowLeft' && images.length > 1) {
         setActiveImageIndex((prev) => (prev - 1 + images.length) % images.length)
       }
     }
@@ -140,32 +152,48 @@ export default function GalleryModal({
 
   if (!item) return null
 
+  const displayName = language === 'en' && item.name_en ? item.name_en : item.name
+  const displayDesc = language === 'en' && item.description_en ? item.description_en : item.description
   const currentImage = images[activeImageIndex] || images[0]
 
   function shareProductWhatsapp() {
     if (!item) return
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://yarumo-coffee.vercel.app'
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://yarumo-coffee.vercel.app'
     const link = `${origin}/producto/${item.id}`
     const prefix = t('share_product_text_prefix')
-    const message = encodeURIComponent(`${prefix} ${item.name}: ${link}`)
-    window.open(`https://api.whatsapp.com/send?text=${message}`, '_blank')
+    const message = encodeURIComponent(`${prefix} ${displayName}: ${link}`)
+    window.open(`https://api.whatsapp.com/send?text=${message}`, '_blank', 'noopener,noreferrer')
   }
 
-  const choiceLabels = selectedChoicesList.map((c) => c.label)
-  const choicePrefix = choiceLabels.join(' | ')
-  const maxBaristaLength = Math.max(0, 200 - (choicePrefix ? choicePrefix.length + 3 : 0))
-  const effectiveMaxNotesLength = Math.min(120, maxBaristaLength)
+  const effectiveMaxNotesLength = 150
 
   function handleAddWithCustomization() {
     if (!item || !onAddToCart) return
-    const trimmedNotes = baristaNotes.trim()
-    const hadNotes = trimmedNotes.length > 0
-    let combinedNotes = [...choiceLabels, trimmedNotes].filter(Boolean).join(' | ')
-    if (combinedNotes.length > 200) {
-      combinedNotes = combinedNotes.slice(0, 200)
+
+    // Validar grupos obligatorios (single y multi) antes de agregar al carrito
+    if (item.option_groups) {
+      for (const group of item.option_groups) {
+        if (group.required && (group.choices?.length ?? 0) > 0) {
+          const picked = selectedChoicesByGroup[group.id] || []
+          if (picked.length === 0) {
+            setOptionValidationError(
+              language === 'en'
+                ? `Please select a required option in "${group.name}".`
+                : `Debes elegir al menos una opción en "${group.name}".`,
+            )
+            return
+          }
+        }
+      }
     }
 
-    onAddToCart(item, combinedNotes, extraDelta, selectedChoiceIds, selectedChoicesList)
+    setOptionValidationError('')
+    const trimmedNotes = baristaNotes.trim().slice(0, effectiveMaxNotesLength)
+    const hadNotes = trimmedNotes.length > 0
+
+    // Pasar únicamente las notas libres del barista (las opciones viajan en selectedChoiceIds/selectedChoicesList)
+    onAddToCart(item, trimmedNotes, extraDelta, selectedChoiceIds, selectedChoicesList)
 
     setIsAddedRecently(true)
     if (addedTimeoutRef.current) clearTimeout(addedTimeoutRef.current)
@@ -199,12 +227,11 @@ export default function GalleryModal({
         className="gallery-modal-card gallery-modal-dialog"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Visor de Imagen o Arte Vectorial de Marca */}
         <div className="gallery-viewport">
           {images.length > 0 ? (
             <Image
               src={currentImage}
-              alt={`${item.name} - Foto ${activeImageIndex + 1}`}
+              alt={`${displayName} - ${activeImageIndex + 1}`}
               fill
               sizes="(max-width: 768px) 100vw, 640px"
               style={{ objectFit: 'cover' }}
@@ -216,7 +243,6 @@ export default function GalleryModal({
             </div>
           )}
 
-          {/* Botón flotante para cerrar */}
           <button
             ref={closeButtonRef}
             type="button"
@@ -227,10 +253,8 @@ export default function GalleryModal({
             ✕
           </button>
 
-          {/* Badge de Categoría */}
           <span className="gallery-category-pill">{item.category}</span>
 
-          {/* Controles de navegación si hay múltiples imágenes */}
           {images.length > 1 && (
             <>
               <button
@@ -256,7 +280,6 @@ export default function GalleryModal({
           )}
         </div>
 
-        {/* Miniaturas de la galería si hay más de 1 imagen */}
         {images.length > 1 && (
           <div className="gallery-thumbnails-strip">
             {images.map((imgUrl, idx) => (
@@ -269,7 +292,7 @@ export default function GalleryModal({
               >
                 <Image
                   src={imgUrl}
-                  alt={`Miniatura ${idx + 1}`}
+                  alt={`${t('modal_thumb_aria_prefix')} ${idx + 1}`}
                   fill
                   sizes="64px"
                   style={{ objectFit: 'cover' }}
@@ -279,21 +302,21 @@ export default function GalleryModal({
           </div>
         )}
 
-        {/* Información y detalles del producto */}
         <div className="gallery-details-body">
           <div className="gallery-title-row">
             <h2 id="gallery-item-title" className="gallery-title">
-              {language === 'en' && item.name_en ? item.name_en : item.name}
+              {displayName}
             </h2>
           </div>
 
-          {(language === 'en' && item.description_en ? item.description_en : item.description) && (
-            <p className="gallery-description">
-              {language === 'en' && item.description_en ? item.description_en : item.description}
-            </p>
+          {displayDesc && <p className="gallery-description">{displayDesc}</p>}
+
+          {optionValidationError && (
+            <div className="admin-error" role="alert" style={{ marginTop: 12 }}>
+              {optionValidationError}
+            </div>
           )}
 
-          {/* Opciones y variantes guiadas por datos */}
           {item.option_groups && item.option_groups.length > 0 && (
             <div className="gallery-options-container" style={{ marginTop: 16 }}>
               {item.option_groups.map((group: MenuItemOptionGroup) => {
@@ -305,8 +328,18 @@ export default function GalleryModal({
                         {group.name}
                         {group.required && <span className="gallery-option-badge-required"> *</span>}
                       </span>
-                      <span className={group.required ? 'gallery-option-badge-required' : 'gallery-option-badge-optional'}>
-                        {group.kind === 'single' ? t('modal_opt_choose_one') : t('modal_opt_optional')}
+                      <span
+                        className={
+                          group.required ? 'gallery-option-badge-required' : 'gallery-option-badge-optional'
+                        }
+                      >
+                        {group.required
+                          ? group.kind === 'single'
+                            ? t('modal_opt_choose_one')
+                            : language === 'en'
+                              ? 'Required'
+                              : 'Obligatorio'
+                          : t('modal_opt_optional')}
                       </span>
                     </div>
 
@@ -317,17 +350,22 @@ export default function GalleryModal({
                           <button
                             key={choice.id}
                             type="button"
+                            aria-pressed={isSelected}
                             onClick={() => {
+                              setOptionValidationError('')
                               setSelectedChoicesByGroup((prev) => {
                                 if (group.kind === 'single') {
-                                  return { ...prev, [group.id]: [choice.id] }
-                                } else {
-                                  const list = prev[group.id] || []
-                                  const nextList = list.includes(choice.id)
-                                    ? list.filter((id) => id !== choice.id)
-                                    : [...list, choice.id]
-                                  return { ...prev, [group.id]: nextList }
+                                  const isAlready = (prev[group.id] || [])[0] === choice.id
+                                  return {
+                                    ...prev,
+                                    [group.id]: !group.required && isAlready ? [] : [choice.id],
+                                  }
                                 }
+                                const list = prev[group.id] || []
+                                const nextList = list.includes(choice.id)
+                                  ? list.filter((id) => id !== choice.id)
+                                  : [...list, choice.id]
+                                return { ...prev, [group.id]: nextList }
                               })
                             }}
                             className={`gallery-option-chip ${isSelected ? 'active' : ''}`}
@@ -348,7 +386,6 @@ export default function GalleryModal({
             </div>
           )}
 
-          {/* Sección de nota para el barista */}
           <div className="gallery-barista-card">
             <div>
               <label htmlFor="gallery-barista-notes" className="gallery-barista-label">
@@ -373,7 +410,6 @@ export default function GalleryModal({
           </div>
         </div>
 
-        {/* Footer de acción comercial */}
         <div className="gallery-modal-footer">
           <div className="gallery-price-wrap">
             <span className="gallery-price-label">{t('modal_price')}</span>
@@ -401,12 +437,12 @@ export default function GalleryModal({
             )}
 
             {onUpdateQuantity && cartQty > 0 && (
-              <div className="item-stepper" role="group" aria-label={`Modificar cantidad de ${item.name}`}>
+              <div className="item-stepper" role="group" aria-label={`${t('stepper_modify_prefix')} ${displayName}`}>
                 <button
                   type="button"
                   className="stepper-btn stepper-btn-minus"
                   onClick={() => onUpdateQuantity(-1)}
-                  aria-label={`Quitar uno de ${item.name}`}
+                  aria-label={`${t('stepper_minus_prefix')} ${displayName}`}
                 >
                   −
                 </button>
@@ -417,7 +453,8 @@ export default function GalleryModal({
                   type="button"
                   className="stepper-btn stepper-btn-plus"
                   onClick={() => onUpdateQuantity(1)}
-                  aria-label={`Agregar otro ${item.name}`}
+                  disabled={cartQty >= 20}
+                  aria-label={`${t('stepper_plus_prefix')} ${displayName}`}
                 >
                   +
                 </button>
@@ -428,8 +465,8 @@ export default function GalleryModal({
               type="button"
               className="item-share-btn"
               onClick={shareProductWhatsapp}
-              aria-label={`${t('modal_share')}: ${item.name}`}
-              title={`${t('modal_share')}: ${item.name}`}
+              aria-label={`${t('modal_share')}: ${displayName}`}
+              title={`${t('modal_share')}: ${displayName}`}
             >
               <WhatsAppIcon size={20} />
             </button>

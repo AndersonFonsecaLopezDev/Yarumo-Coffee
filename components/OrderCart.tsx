@@ -8,10 +8,13 @@ import { useI18n } from '@/lib/i18n'
 import { useConfirm } from '@/components/ConfirmModal'
 import { CartIcon, DeliveryScooterIcon, HotCoffeeIcon } from '@/components/icons/CategoryIcons'
 import { SITE_URL } from '@/lib/site-url'
+import { SITE_CONFIG } from '@/lib/site-config'
 import { formatCop } from '@/lib/format'
 import type { CartItem, TableOrder, TableOrderItem } from '@/lib/types'
 
 export type { CartItem, TableOrder, TableOrderItem }
+
+type DeliveryPaymentMethod = 'Efectivo' | 'Llave (Transferencia)'
 
 type OrderCartProps = {
   cart: CartItem[]
@@ -33,7 +36,7 @@ export default function OrderCart({
   table,
   mesaToken,
   tableOrders: propTableOrders,
-  whatsappNumber = '573192208938',
+  whatsappNumber = SITE_CONFIG.phone.whatsapp,
   estimatedWaitTime,
   onOrdersRefresh,
   onUpdateQuantity,
@@ -42,14 +45,15 @@ export default function OrderCart({
   onClearCart,
   onOrderSuccess,
 }: OrderCartProps) {
-  const { t, branding } = useI18n()
+  const { t, language, branding } = useI18n()
+  const [supabase] = useState(() => createClient())
   const { confirm, ConfirmDialog } = useConfirm()
   const [isOpen, setIsOpen] = useState(false)
   const [orderNotes, setOrderNotes] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [deliveryAddress, setDeliveryAddress] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState<'Efectivo' | 'Llave (Transferencia)'>('Efectivo')
+  const [paymentMethod, setPaymentMethod] = useState<DeliveryPaymentMethod>('Efectivo')
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [internalOrders, setInternalOrders] = useState<TableOrder[]>([])
@@ -57,11 +61,15 @@ export default function OrderCart({
   const isInsideTable = Boolean(table && mesaToken)
   const effectiveOrders = propTableOrders ?? internalOrders
   const totalItems = cart.reduce((acc, curr) => acc + curr.quantity, 0)
-  const totalPrice = cart.reduce((acc, curr) => acc + (curr.effectivePrice ?? curr.item.price_cop) * curr.quantity, 0)
+  const totalPrice = cart.reduce(
+    (acc, curr) => acc + (curr.effectivePrice ?? curr.item.price_cop) * curr.quantity,
+    0,
+  )
   const hasContent = totalItems > 0 || effectiveOrders.length > 0
   const drawerOpen = isOpen && hasContent
 
   const dialogRef = useRef<HTMLDivElement>(null)
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
 
   const [prevHasContent, setPrevHasContent] = useState(hasContent)
@@ -77,8 +85,12 @@ export default function OrderCart({
   useEffect(() => {
     if (!drawerOpen) return
     previousFocusRef.current = document.activeElement as HTMLElement | null
+    closeBtnRef.current?.focus()
 
     function handleKeyDown(e: KeyboardEvent) {
+      // No cerrar el carrito si hay un diálogo de confirmación abierto encima
+      if (document.querySelector('[data-confirm-modal="true"]')) return
+
       if (e.key === 'Escape') {
         setIsOpen(false)
       } else if (e.key === 'Tab') {
@@ -91,18 +103,19 @@ export default function OrderCart({
         const first = focusables[0]
         const last = focusables[focusables.length - 1]
         if (e.shiftKey) {
-          if (document.activeElement === first) {
+          if (document.activeElement === first || !dialog.contains(document.activeElement)) {
             e.preventDefault()
             last.focus()
           }
         } else {
-          if (document.activeElement === last) {
+          if (document.activeElement === last || !dialog.contains(document.activeElement)) {
             e.preventDefault()
             first.focus()
           }
         }
       }
     }
+
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
@@ -127,45 +140,48 @@ export default function OrderCart({
     }
   }
 
-  // Cargar historial si no se provee por props
-  const fetchOrdersForTable = useCallback(async (tableId: string, token: string) => {
-    if (propTableOrders && onOrdersRefresh) {
-      onOrdersRefresh()
-      return
-    }
-    const supabase = createClient()
-    const { data } = await supabase.rpc('get_table_orders', {
-      p_table_id: tableId,
-      p_table_token: token,
-    })
-    if (data) {
-      setInternalOrders(data as TableOrder[])
-    }
-  }, [propTableOrders, onOrdersRefresh])
+  const fetchOrdersForTable = useCallback(
+    async (tableId: string, token: string) => {
+      if (propTableOrders && onOrdersRefresh) {
+        onOrdersRefresh()
+        return
+      }
+      try {
+        const { data, error } = await supabase.rpc('get_table_orders', {
+          p_table_id: tableId,
+          p_table_token: token,
+        })
+        if (!error && data) {
+          setInternalOrders(data as TableOrder[])
+        }
+      } catch {}
+    },
+    [propTableOrders, onOrdersRefresh, supabase],
+  )
 
   useEffect(() => {
     let active = true
-    if (!table || !mesaToken || propTableOrders) return
+    if (!table?.id || !mesaToken || propTableOrders) return
+    const tableId = table.id
 
     void Promise.resolve().then(() => {
       if (active) {
-        void fetchOrdersForTable(table.id, mesaToken)
+        void fetchOrdersForTable(tableId, mesaToken)
       }
     })
 
-    const supabase = createClient()
     const channel = supabase
-      .channel(`table-orders-${table.id}`)
+      .channel(`table-orders-${tableId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'order_requests',
-          filter: `table_id=eq.${table.id}`,
+          filter: `table_id=eq.${tableId}`,
         },
         () => {
-          if (active) void fetchOrdersForTable(table.id, mesaToken)
+          if (active) void fetchOrdersForTable(tableId, mesaToken)
         },
       )
       .subscribe()
@@ -174,14 +190,13 @@ export default function OrderCart({
       active = false
       void supabase.removeChannel(channel)
     }
-  }, [table, mesaToken, propTableOrders, fetchOrdersForTable])
+  }, [table?.id, mesaToken, propTableOrders, fetchOrdersForTable, supabase])
 
-  // Total acumulado de todos los pedidos no cancelados de la mesa
   const accumulatedTotalCop = effectiveOrders
     .filter((o) => o.status !== 'cancelled')
     .reduce((acc, o) => {
       const orderSum = (o.items || []).reduce(
-        (sum, it) => sum + (it.price_cop_snapshot || 0) * (it.quantity || 1),
+        (sum, it) => sum + (it.price_cop_snapshot || 0) * (it.quantity ?? 1),
         0,
       )
       return acc + orderSum
@@ -204,11 +219,10 @@ export default function OrderCart({
 
       setSubmitting(true)
 
-      const supabase = createClient()
       const payloadItems = cart.map((ci) => ({
         menu_item_id: ci.item.id,
-        quantity: ci.quantity,
-        item_notes: ci.notes.trim(),
+        quantity: Math.min(20, Math.max(1, ci.quantity)),
+        item_notes: ci.notes.trim().slice(0, 150),
         option_choice_ids: ci.selectedChoiceIds || [],
       }))
 
@@ -216,7 +230,7 @@ export default function OrderCart({
         const { data, error } = await supabase.rpc('submit_order_request', {
           p_table_id: table.id,
           p_table_token: mesaToken,
-          p_notes: orderNotes.trim(),
+          p_notes: orderNotes.trim().slice(0, 400),
           p_items: payloadItems,
         })
 
@@ -226,7 +240,6 @@ export default function OrderCart({
               ? t('cart_err_wait_seconds')
               : error.message || t('cart_err_generic'),
           )
-          setSubmitting(false)
           return
         }
 
@@ -235,12 +248,12 @@ export default function OrderCart({
 
         onClearCart()
         setOrderNotes('')
-        setSubmitting(false)
         setIsOpen(false)
         void fetchOrdersForTable(table.id, mesaToken)
         onOrderSuccess(orderId)
       } catch {
         setErrorMessage(t('cart_err_connection'))
+      } finally {
         setSubmitting(false)
       }
       return
@@ -262,7 +275,6 @@ export default function OrderCart({
       return
     }
 
-    // Guardar datos del cliente en localStorage
     try {
       localStorage.setItem(
         'yarumo_delivery_customer',
@@ -275,8 +287,6 @@ export default function OrderCart({
       )
     } catch {}
 
-    // Decisión de diseño i18n: El mensaje a WhatsApp para el restaurante se mantiene en español
-    // porque es recibido y procesado por el equipo de baristas y barra local en Armenia, Quindío.
     const lines = [
       `*¡Hola ${branding.siteName || 'Yarumo Coffee'}! Quiero hacer un pedido a domicilio:*`,
       '',
@@ -291,7 +301,9 @@ export default function OrderCart({
     cart.forEach((ci) => {
       const unitPrice = ci.effectivePrice ?? ci.item.price_cop
       const itemTotal = unitPrice * ci.quantity
-      const notePart = ci.notes.trim() ? ` _(${ci.notes.trim()})_` : ''
+      const choicesText = (ci.selectedChoices || []).map((c) => c.label).join(', ')
+      const combinedDetail = [choicesText, ci.notes.trim()].filter(Boolean).join(' | ')
+      const notePart = combinedDetail ? ` _(${combinedDetail})_` : ''
       lines.push(`- ${ci.quantity}x ${ci.item.name}${notePart} — ${formatCop(itemTotal)}`)
     })
 
@@ -302,17 +314,22 @@ export default function OrderCart({
 
     lines.push('')
     lines.push(`*TOTAL PRODUCTOS:* ${formatCop(totalPrice)}`)
-    lines.push('_(Nota: El costo de domicilio aún no está incluido. Quedo atento a que me confirmen el valor de la entrega y el total final)_')
+    lines.push(
+      '_(Nota: El costo de domicilio aún no está incluido. Quedo atento a que me confirmen el valor de la entrega y el total final)_',
+    )
     lines.push('')
     const siteDomain = SITE_URL.replace(/^https?:\/\//, '')
     lines.push(`_Pedido generado desde ${siteDomain}_`)
 
-    const cleanNumber = (whatsappNumber || '573192208938').replace(/\D/g, '')
+    const cleanNumber = (whatsappNumber || SITE_CONFIG.phone.whatsapp).replace(/\D/g, '')
     const message = lines.join('\n')
     const whatsappUrl = `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`
 
-    // Abrir WhatsApp
-    window.open(whatsappUrl, '_blank')
+    const opened = window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
+    if (!opened) {
+      // Fallback cuando el navegador bloquea popups en móvil: navegar en la misma pestaña sin perder el pedido
+      window.location.href = whatsappUrl
+    }
 
     onClearCart()
     setIsOpen(false)
@@ -324,10 +341,12 @@ export default function OrderCart({
       const saved = typeof window !== 'undefined' ? localStorage.getItem('yarumo_delivery_customer') : null
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (parsed.name) setCustomerName(parsed.name)
-        if (parsed.address) setDeliveryAddress(parsed.address)
-        if (parsed.phone) setCustomerPhone(parsed.phone)
-        if (parsed.paymentMethod) setPaymentMethod(parsed.paymentMethod)
+        if (typeof parsed.name === 'string') setCustomerName(parsed.name)
+        if (typeof parsed.address === 'string') setDeliveryAddress(parsed.address)
+        if (typeof parsed.phone === 'string') setCustomerPhone(parsed.phone)
+        if (parsed.paymentMethod === 'Efectivo' || parsed.paymentMethod === 'Llave (Transferencia)') {
+          setPaymentMethod(parsed.paymentMethod)
+        }
       }
     } catch {}
     setIsOpen(true)
@@ -346,14 +365,14 @@ export default function OrderCart({
     }
   }
 
-  // El botón flotante solo es visible si hay items en carrito o si hay pedidos realizados para la mesa
   if (!hasContent) {
     return null
   }
 
+  const timeLocale = language === 'en' ? 'en-US' : 'es-CO'
+
   return (
     <>
-      {/* Floating Cart Button */}
       <button
         type="button"
         className="floating-cart-btn"
@@ -375,7 +394,6 @@ export default function OrderCart({
         <span className="cart-btn-arrow" aria-hidden="true">→</span>
       </button>
 
-      {/* Cart Drawer Modal */}
       {drawerOpen && (
         <div
           className="cart-modal-overlay"
@@ -400,11 +418,12 @@ export default function OrderCart({
                     onClick={handleClearCartClick}
                     id="btn-clear-cart"
                   >
-                    <span>🗑️</span>
+                    <span aria-hidden="true">🗑️</span>
                     <span>{t('cart_clear')}</span>
                   </button>
                 )}
                 <button
+                  ref={closeBtnRef}
                   type="button"
                   className="cart-modal-close"
                   onClick={() => setIsOpen(false)}
@@ -423,11 +442,27 @@ export default function OrderCart({
 
             <div className="cart-modal-body">
               {estimatedWaitTime && (
-                <div className="cart-wait-time-banner" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', margin: '0 0 12px', background: 'var(--surface-muted, rgba(0,0,0,0.03))', borderRadius: 8, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  <span>⏱️</span>
-                  <span>{t('service_estimated_wait')}: <strong>{estimatedWaitTime}</strong></span>
+                <div
+                  className="cart-wait-time-banner"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 12px',
+                    margin: '0 0 12px',
+                    background: 'var(--surface-muted, rgba(0,0,0,0.03))',
+                    borderRadius: 8,
+                    fontSize: '0.82rem',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <span aria-hidden="true">⏱️</span>
+                  <span>
+                    {t('service_estimated_wait')}: <strong>{estimatedWaitTime}</strong>
+                  </span>
                 </div>
               )}
+
               {cart.length === 0 ? (
                 <div className="cart-empty-message">
                   <span className="cart-empty-icon">
@@ -439,15 +474,28 @@ export default function OrderCart({
                 <div className="cart-items-list">
                   {cart.map((cartEntry, index) => {
                     const lineId = cartEntry.id || index
-                    const { item, quantity, notes } = cartEntry
+                    const { item, quantity, notes, selectedChoices } = cartEntry
+                    const displayName = language === 'en' && item.name_en ? item.name_en : item.name
+                    const hasSelectedChoices = Array.isArray(selectedChoices) && selectedChoices.length > 0
+
                     return (
                       <div className="cart-item-row" key={cartEntry.id || `${item.id}-${index}`}>
                         <div className="cart-item-main">
                           <div>
-                            <strong className="cart-item-name">{item.name}</strong>
+                            <strong className="cart-item-name">{displayName}</strong>
                             <span className="cart-item-unit-price">
                               {formatCop(cartEntry.effectivePrice ?? item.price_cop)} {t('cart_each_suffix')}
                             </span>
+                            {hasSelectedChoices && (
+                              <div className="cart-item-notes-wrap">
+                                {selectedChoices.map((ch) => (
+                                  <span key={ch.id} className="cart-item-notes-badge">
+                                    {ch.label}
+                                    {ch.price_delta_cop > 0 ? ` (+${formatCop(ch.price_delta_cop)})` : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                             {notes && (
                               <div className="cart-item-notes-wrap">
                                 <span className="cart-item-notes-badge">
@@ -466,7 +514,7 @@ export default function OrderCart({
                             <button
                               type="button"
                               onClick={() => onUpdateQuantity(lineId, -1)}
-                              aria-label={`${t('cart_qty_minus_prefix')} ${item.name}`}
+                              aria-label={`${t('cart_qty_minus_prefix')} ${displayName}`}
                             >
                               −
                             </button>
@@ -475,7 +523,7 @@ export default function OrderCart({
                               type="button"
                               onClick={() => onUpdateQuantity(lineId, 1)}
                               disabled={quantity >= 20}
-                              aria-label={`${t('cart_qty_plus_prefix')} ${item.name}`}
+                              aria-label={`${t('cart_qty_plus_prefix')} ${displayName}`}
                             >
                               +
                             </button>
@@ -484,7 +532,7 @@ export default function OrderCart({
                             type="button"
                             className="cart-remove-btn"
                             onClick={() => onRemoveItem(lineId)}
-                            aria-label={`${t('cart_remove_aria_prefix')} ${item.name}`}
+                            aria-label={`${t('cart_remove_aria_prefix')} ${displayName}`}
                           >
                             {t('cart_remove_btn')}
                           </button>
@@ -497,14 +545,13 @@ export default function OrderCart({
                             value={notes}
                             onChange={(e) => onUpdateItemNotes(lineId, e.target.value)}
                             maxLength={150}
-                            aria-label={`${t('cart_item_note_aria_prefix')} ${item.name}`}
+                            aria-label={`${t('cart_item_note_aria_prefix')} ${displayName}`}
                           />
                         </div>
                       </div>
                     )
                   })}
 
-                  {/* FORMULARIO DE DOMICILIO: Solo cuando NO está en mesa física */}
                   {!isInsideTable && (
                     <div className="delivery-form-section">
                       <div className="delivery-form-title">
@@ -519,6 +566,7 @@ export default function OrderCart({
                           placeholder={t('cart_delivery_name_ph')}
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
+                          maxLength={80}
                           required
                           className="delivery-input"
                         />
@@ -532,6 +580,7 @@ export default function OrderCart({
                           placeholder={t('cart_delivery_address_ph')}
                           value={deliveryAddress}
                           onChange={(e) => setDeliveryAddress(e.target.value)}
+                          maxLength={180}
                           required
                           className="delivery-input"
                         />
@@ -545,6 +594,7 @@ export default function OrderCart({
                           placeholder={t('cart_delivery_phone_ph')}
                           value={customerPhone}
                           onChange={(e) => setCustomerPhone(e.target.value)}
+                          maxLength={20}
                           required
                           className="delivery-input"
                         />
@@ -558,7 +608,7 @@ export default function OrderCart({
                             className={`delivery-payment-btn ${paymentMethod === 'Efectivo' ? 'active' : ''}`}
                             onClick={() => setPaymentMethod('Efectivo')}
                           >
-                            <span>💵</span>
+                            <span aria-hidden="true">💵</span>
                             <span>{t('cart_payment_cash')}</span>
                           </button>
                           <button
@@ -566,7 +616,7 @@ export default function OrderCart({
                             className={`delivery-payment-btn ${paymentMethod === 'Llave (Transferencia)' ? 'active' : ''}`}
                             onClick={() => setPaymentMethod('Llave (Transferencia)')}
                           >
-                            <span>🔑</span>
+                            <span aria-hidden="true">🔑</span>
                             <span>{t('cart_payment_transfer')}</span>
                           </button>
                         </div>
@@ -590,18 +640,12 @@ export default function OrderCart({
 
                   <div className="cart-general-notes">
                     <label htmlFor="order-general-notes">
-                      {isInsideTable
-                        ? t('cart_notes_table_label')
-                        : t('cart_notes_delivery_label')}
+                      {isInsideTable ? t('cart_notes_table_label') : t('cart_notes_delivery_label')}
                     </label>
                     <textarea
                       id="order-general-notes"
                       rows={2}
-                      placeholder={
-                        isInsideTable
-                          ? t('cart_notes_table_ph')
-                          : t('cart_notes_delivery_ph')
-                      }
+                      placeholder={isInsideTable ? t('cart_notes_table_ph') : t('cart_notes_delivery_ph')}
                       value={orderNotes}
                       onChange={(e) => setOrderNotes(e.target.value)}
                       maxLength={400}
@@ -610,7 +654,6 @@ export default function OrderCart({
                 </div>
               )}
 
-              {/* Historial Real de Pedidos de la Mesa */}
               {isInsideTable && effectiveOrders.length > 0 && (
                 <div className="cart-session-history">
                   <div className="cart-history-header-row">
@@ -623,15 +666,18 @@ export default function OrderCart({
                     {effectiveOrders.map((ord, idx) => {
                       const statusInfo = getStatusLabel(ord.status)
                       const orderSum = (ord.items || []).reduce(
-                        (sum, it) => sum + it.price_cop_snapshot * it.quantity,
+                        (sum, it) => sum + (it.price_cop_snapshot || 0) * (it.quantity ?? 1),
                         0,
                       )
                       return (
                         <div className="session-order-badge" key={ord.id || idx}>
                           <div className="session-order-header">
                             <span>
-                              {t('cart_order_order_prefix')}{effectiveOrders.length - idx}{' '}
-                              {ord.source === 'staff' && <small style={{ color: 'var(--text-muted)' }}>{t('cart_order_waiter_tag')}</small>}
+                              {t('cart_order_order_prefix')}
+                              {effectiveOrders.length - idx}{' '}
+                              {ord.source === 'staff' && (
+                                <small style={{ color: 'var(--text-muted)' }}>{t('cart_order_waiter_tag')}</small>
+                              )}
                             </span>
                             <span className={`order-status-pill ${statusInfo.className}`}>
                               {statusInfo.text}
@@ -640,16 +686,21 @@ export default function OrderCart({
                           <div style={{ fontSize: '12px', margin: '4px 0', color: 'var(--text)' }}>
                             {(ord.items || []).map((it) => (
                               <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <span>{it.quantity}x {it.name_snapshot}</span>
-                                <span style={{ color: 'var(--text-muted)' }}>{formatCop(it.price_cop_snapshot * it.quantity)}</span>
+                                <span>
+                                  {it.quantity}x {it.name_snapshot}
+                                </span>
+                                <span style={{ color: 'var(--text-muted)' }}>
+                                  {formatCop((it.price_cop_snapshot || 0) * (it.quantity ?? 1))}
+                                </span>
                               </div>
                             ))}
                           </div>
                           <small style={{ color: 'var(--text-muted)' }}>
-                            {new Date(ord.created_at).toLocaleTimeString('es-CO', {
+                            {new Date(ord.created_at).toLocaleTimeString(timeLocale, {
                               hour: '2-digit',
                               minute: '2-digit',
-                            })} · {t('cart_order_subtotal_prefix')} {formatCop(orderSum)}
+                            })}{' '}
+                            · {t('cart_order_subtotal_prefix')} {formatCop(orderSum)}
                           </small>
                         </div>
                       )
@@ -712,4 +763,3 @@ export default function OrderCart({
     </>
   )
 }
-

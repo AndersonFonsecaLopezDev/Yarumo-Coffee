@@ -8,6 +8,25 @@ export type ActivityFilterState = {
   type: string
   status: string
   table: string
+  payment: string
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  active: 'Activos en cocina',
+  pending: 'Solo pendientes',
+  acknowledged: 'Recibidos',
+  preparing: 'En preparación',
+  delivered: 'Entregados',
+  cancelled: 'Cancelados',
+  all: 'Todos los estados',
+}
+
+const PAYMENT_LABELS: Record<string, string> = {
+  all: 'Todos los pagos',
+  cash: 'Efectivo',
+  transfer: 'Transferencia',
+  card: 'Tarjeta',
+  unset: 'Sin definir',
 }
 
 type ActivityFiltersProps = {
@@ -18,6 +37,7 @@ type ActivityFiltersProps = {
   tables: CafeTable[]
   pendingRequestsCount: number
   activeOrdersCount: number
+  visibleTotalCount: number
 }
 
 export default function ActivityFilters({
@@ -28,6 +48,7 @@ export default function ActivityFilters({
   tables,
   pendingRequestsCount,
   activeOrdersCount,
+  visibleTotalCount,
 }: ActivityFiltersProps) {
   return (
     <div className="staff-filter-card" style={{ marginTop: 18 }}>
@@ -60,27 +81,31 @@ export default function ActivityFilters({
             className={`segmented-btn ${filters.type === 'orders' ? 'active' : ''}`}
             onClick={() => setFilter('type', 'orders')}
           >
-            <span className="seg-emoji">☕ </span><span>Comandas ({activeOrdersCount})</span>
+            <span className="seg-emoji">☕ </span>
+            <span>Comandas ({activeOrdersCount})</span>
           </button>
           <button
             type="button"
             className={`segmented-btn ${filters.type === 'requests' ? 'active' : ''}`}
             onClick={() => setFilter('type', 'requests')}
           >
-            <span className="seg-emoji">🛎️ </span><span>Solicitudes ({pendingRequestsCount})</span>
+            <span className="seg-emoji">🛎️ </span>
+            <span>Solicitudes ({pendingRequestsCount})</span>
           </button>
         </div>
 
-        {/* Selectores de Estado y Mesa agrupados para rejilla responsiva */}
+        {/* Selectores de Estado, Mesa y Método de Pago */}
         <div className="filter-selects-grid">
           <select
             id="activity-status-select"
             value={filters.status}
             onChange={(e) => setFilter('status', e.target.value)}
             className="filter-control-select"
+            aria-label="Filtrar por estado"
           >
             <option value="active">Activos en cocina</option>
             <option value="pending">Solo pendientes</option>
+            <option value="acknowledged">Recibidos</option>
             <option value="preparing">En preparación</option>
             <option value="delivered">Entregados (Historial)</option>
             <option value="cancelled">Cancelados (Historial)</option>
@@ -92,6 +117,7 @@ export default function ActivityFilters({
             value={filters.table}
             onChange={(e) => setFilter('table', e.target.value)}
             className="filter-control-select"
+            aria-label="Filtrar por mesa"
           >
             <option value="all">Todas las mesas</option>
             {tables.map((t) => (
@@ -100,13 +126,27 @@ export default function ActivityFilters({
               </option>
             ))}
           </select>
+
+          <select
+            id="activity-payment-select"
+            value={filters.payment}
+            onChange={(e) => setFilter('payment', e.target.value)}
+            className="filter-control-select"
+            aria-label="Filtrar por método de pago"
+          >
+            <option value="all">Todos los pagos</option>
+            <option value="cash">Efectivo</option>
+            <option value="transfer">Transferencia</option>
+            <option value="card">Tarjeta</option>
+            <option value="unset">Sin definir</option>
+          </select>
         </div>
       </div>
 
       {/* Fila de Chips y Contador */}
       <div className="filter-chips-container">
         <span className="filter-count-badge" id="activity-counter">
-          {pendingRequestsCount + activeOrdersCount} registros activos
+          {visibleTotalCount} {visibleTotalCount === 1 ? 'registro' : 'registros'}
         </span>
 
         {filters.q && (
@@ -139,7 +179,7 @@ export default function ActivityFilters({
 
         {filters.status !== 'active' && (
           <span className="filter-chip">
-            <span>Estado: {filters.status}</span>
+            <span>Estado: {STATUS_LABELS[filters.status] || filters.status}</span>
             <button
               type="button"
               className="filter-chip-remove"
@@ -159,6 +199,20 @@ export default function ActivityFilters({
               className="filter-chip-remove"
               onClick={() => setFilter('table', 'all')}
               aria-label="Quitar filtro de mesa"
+            >
+              ✕
+            </button>
+          </span>
+        )}
+
+        {filters.payment !== 'all' && (
+          <span className="filter-chip">
+            <span>Pago: {PAYMENT_LABELS[filters.payment] || filters.payment}</span>
+            <button
+              type="button"
+              className="filter-chip-remove"
+              onClick={() => setFilter('payment', 'all')}
+              aria-label="Quitar filtro de método de pago"
             >
               ✕
             </button>

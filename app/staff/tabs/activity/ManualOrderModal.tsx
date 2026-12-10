@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CafeTable, MenuCategory, MenuItem } from '../../types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SearchIcon } from '@/components/icons/CategoryIcons'
+import { normalizeText } from '@/lib/filters'
 import { formatCop } from '@/lib/format'
 
 type ManualOrderModalProps = {
@@ -34,6 +35,16 @@ export default function ManualOrderModal({
   const [manualSubmitting, setManualSubmitting] = useState(false)
   const [manualError, setManualError] = useState<string | null>(null)
 
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !manualSubmitting) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose, manualSubmitting])
+
   function addManualProduct(item: MenuItem) {
     if (!item || !item.id) return
     setManualCart((prev) => {
@@ -62,22 +73,34 @@ export default function ManualOrderModal({
   }
 
   function updateManualItemNotes(itemId: string, notes: string) {
-    setManualCart((prev) => prev.map((ci) => (ci.item?.id === itemId ? { ...ci, notes: notes || '' } : ci)))
+    setManualCart((prev) =>
+      prev.map((ci) => (ci.item?.id === itemId ? { ...ci, notes: (notes || '').slice(0, 200) } : ci)),
+    )
   }
 
-  const categoryNames = useMemo(() => {
-    const fromCategories = categories.map((c) => c.name).filter(Boolean)
-    const fromItems = items.map((i) => i.category).filter(Boolean)
-    return Array.from(new Set([...fromCategories, ...fromItems]))
+  const categoryOptions = useMemo(() => {
+    const activeCats = categories
+      .filter((c) => c.active !== false)
+      .map((c) => ({ id: c.id, name: c.name }))
+    if (activeCats.length > 0) return activeCats
+    return Array.from(new Set(items.map((i) => i.category).filter(Boolean))).map((name) => ({
+      id: name,
+      name,
+    }))
   }, [categories, items])
 
   const filteredCatalogItems = useMemo(() => {
+    const normQuery = normalizeText(manualQuery)
     return items
       .filter((it) => it && it.available)
       .filter((it) => {
-        const matchCat = manualCategory === 'Todas' || it.category === manualCategory
-        const query = (manualQuery || '').toLowerCase().trim()
-        const matchQuery = !query || `${it.name || ''} ${it.description || ''}`.toLowerCase().includes(query)
+        const matchCat =
+          manualCategory === 'Todas' ||
+          it.category_id === manualCategory ||
+          it.category === manualCategory
+        const matchQuery =
+          !normQuery ||
+          normalizeText(`${it.name || ''} ${it.description || ''}`).includes(normQuery)
         return matchCat && matchQuery
       })
   }, [items, manualCategory, manualQuery])
@@ -90,7 +113,12 @@ export default function ManualOrderModal({
   }, 0)
 
   async function submitManualOrder() {
-    if (!currentTable || !manualCart.length) return
+    if (!manualCart.length) return
+    if (!currentTable?.id) {
+      setManualError('Debes seleccionar una mesa activa antes de crear la comanda.')
+      return
+    }
+
     setManualSubmitting(true)
     setManualError(null)
 
@@ -103,50 +131,18 @@ export default function ManualOrderModal({
       const payloadItems = validCartItems.map((ci) => ({
         menu_item_id: ci.item.id,
         quantity: Math.max(1, Math.min(ci.quantity || 1, 20)),
-        item_notes: (ci.notes || '').trim(),
+        item_notes: (ci.notes || '').trim().slice(0, 200),
       }))
 
-      // Intentar primero a través de la función RPC segura
+      // Canalizar exclusivamente por la función RPC transaccional (evita comandas huérfanas y precios de cliente)
       const { error: rpcErr } = await supabase.rpc('staff_submit_order_request', {
         p_table_id: currentTable.id,
-        p_notes: (manualNotes || '').trim(),
+        p_notes: (manualNotes || '').trim().slice(0, 500),
         p_items: payloadItems,
       })
 
       if (rpcErr) {
-        console.warn('RPC staff_submit_order_request no disponible o falló, usando inserción directa:', rpcErr)
-
-        // Fallback: Inserción directa en order_requests y order_request_items
-        const { data: insertedOrder, error: orderErr } = await supabase
-          .from('order_requests')
-          .insert({
-            table_id: currentTable.id || null,
-            table_token: currentTable.public_token || '',
-            notes: (manualNotes || '').trim(),
-            status: 'pending',
-            source: 'staff',
-          })
-          .select('id')
-          .single()
-
-        if (orderErr || !insertedOrder) {
-          throw new Error(orderErr?.message || rpcErr.message || 'No se pudo crear el pedido.')
-        }
-
-        const itemsToInsert = validCartItems.map((ci) => ({
-          order_request_id: insertedOrder.id,
-          menu_item_id: ci.item.id,
-          name_snapshot: ci.item.name || 'Producto',
-          price_cop_snapshot: typeof ci.item.price_cop === 'number' ? ci.item.price_cop : 0,
-          quantity: Math.max(1, Math.min(ci.quantity || 1, 20)),
-          item_notes: (ci.notes || '').trim(),
-        }))
-
-        const { error: itemsErr } = await supabase.from('order_request_items').insert(itemsToInsert)
-
-        if (itemsErr) {
-          throw new Error(itemsErr.message || 'No se pudieron registrar los productos del pedido.')
-        }
+        throw new Error(rpcErr.message || 'No se pudo registrar la comanda manual.')
       }
 
       onClose()
@@ -154,14 +150,21 @@ export default function ManualOrderModal({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo registrar la comanda manual.'
       setManualError(msg)
-      console.error('Error en submitManualOrder:', err)
     } finally {
       setManualSubmitting(false)
     }
   }
 
   return (
-    <div className="manual-order-overlay" onClick={onClose}>
+    <div
+      className="manual-order-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="manual-order-modal-title"
+      onClick={() => {
+        if (!manualSubmitting) onClose()
+      }}
+    >
       <div className="manual-order-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="manual-order-head">
           <div className="manual-order-title-group">
@@ -177,7 +180,7 @@ export default function ManualOrderModal({
             >
               Comanda manual
             </span>
-            <h2 style={{ margin: '2px 0 0', fontSize: '20px' }}>
+            <h2 id="manual-order-modal-title" style={{ margin: '2px 0 0', fontSize: '20px' }}>
               Tomar pedido · Mesa {currentTable.label || 'Seleccionada'}
             </h2>
           </div>
@@ -185,6 +188,7 @@ export default function ManualOrderModal({
             type="button"
             className="cart-modal-close manual-order-close"
             onClick={onClose}
+            disabled={manualSubmitting}
             aria-label="Cerrar modal"
           >
             <svg
@@ -206,6 +210,7 @@ export default function ManualOrderModal({
 
         {manualError && (
           <div
+            role="alert"
             style={{
               margin: '12px 18px 0',
               padding: '10px 14px',
@@ -220,7 +225,6 @@ export default function ManualOrderModal({
           </div>
         )}
 
-        {/* Mobile Tab switcher (visible only on mobile) */}
         <div className="manual-order-tabs">
           <button
             type="button"
@@ -240,11 +244,9 @@ export default function ManualOrderModal({
         </div>
 
         <div className="manual-order-body">
-          {/* COLUMNA 1: CARTA Y BÚSQUEDA */}
           <div
             className={`manual-order-col manual-order-col-catalog ${manualTab === 'catalog' ? 'tab-active' : 'tab-hidden'}`}
           >
-            {/* Selector de Mesa */}
             <div className="manual-table-selector-card">
               <label htmlFor="manual-table-select">
                 <span>Mesa receptora:</span>
@@ -259,7 +261,7 @@ export default function ManualOrderModal({
                 className="manual-table-select"
               >
                 {tables.length === 0 ? (
-                  <option value={currentTable.id}>Mesa {currentTable.label || 'Principal'}</option>
+                  <option value="">Sin mesas activas</option>
                 ) : (
                   tables.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -270,7 +272,6 @@ export default function ManualOrderModal({
               </select>
             </div>
 
-            {/* Buscador y filtro de categoría */}
             <div className="manual-search-filter-row">
               <div className="manual-search-input-wrap">
                 <span className="manual-search-icon" aria-hidden="true">
@@ -282,6 +283,7 @@ export default function ManualOrderModal({
                   value={manualQuery}
                   onChange={(e) => setManualQuery(e.target.value)}
                   className="manual-search-input"
+                  aria-label="Buscar producto en la carta"
                 />
               </div>
               <select
@@ -291,15 +293,14 @@ export default function ManualOrderModal({
                 aria-label="Filtrar por categoría"
               >
                 <option value="Todas">Todas las categorías</option>
-                {categoryNames.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                {categoryOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Lista de productos para agregar */}
             <div className="manual-products-list">
               {filteredCatalogItems.length > 0 ? (
                 filteredCatalogItems.map((it) => {
@@ -334,6 +335,7 @@ export default function ManualOrderModal({
                             <button
                               type="button"
                               onClick={() => updateManualQty(it.id, 1)}
+                              disabled={inCartQty >= 20}
                               aria-label={`Aumentar ${it.name}`}
                             >
                               +
@@ -359,7 +361,6 @@ export default function ManualOrderModal({
               )}
             </div>
 
-            {/* Botón móvil para ver la comanda */}
             {manualCart.length > 0 && (
               <button
                 type="button"
@@ -372,7 +373,6 @@ export default function ManualOrderModal({
             )}
           </div>
 
-          {/* COLUMNA 2: ITEMS AGREGADOS A LA COMANDA */}
           <div
             className={`manual-order-col manual-order-col-cart ${manualTab === 'cart' ? 'tab-active' : 'tab-hidden'}`}
           >
@@ -402,16 +402,23 @@ export default function ManualOrderModal({
                       <div className="manual-cart-item-row">
                         <div>
                           <strong>{item.name || 'Producto'}</strong>
-                          <span className="manual-item-subtotal">
-                            {formatCop(itemPrice * qty)}
-                          </span>
+                          <span className="manual-item-subtotal">{formatCop(itemPrice * qty)}</span>
                         </div>
                         <div className="cart-qty-picker">
-                          <button type="button" onClick={() => updateManualQty(item.id, -1)}>
+                          <button
+                            type="button"
+                            onClick={() => updateManualQty(item.id, -1)}
+                            aria-label={`Quitar una unidad de ${item.name}`}
+                          >
                             −
                           </button>
                           <span>{qty}</span>
-                          <button type="button" onClick={() => updateManualQty(item.id, 1)}>
+                          <button
+                            type="button"
+                            onClick={() => updateManualQty(item.id, 1)}
+                            disabled={qty >= 20}
+                            aria-label={`Sumar una unidad de ${item.name}`}
+                          >
                             +
                           </button>
                         </div>
@@ -421,7 +428,9 @@ export default function ManualOrderModal({
                         placeholder="Nota o especificación (ej. sin azúcar, deslactosada)"
                         value={notes || ''}
                         onChange={(e) => updateManualItemNotes(item.id, e.target.value)}
+                        maxLength={200}
                         className="manual-item-note-input"
+                        aria-label={`Nota para ${item.name}`}
                       />
                     </div>
                   )
@@ -434,6 +443,7 @@ export default function ManualOrderModal({
                     placeholder="Instrucciones para el servicio..."
                     value={manualNotes}
                     onChange={(e) => setManualNotes(e.target.value)}
+                    maxLength={500}
                     className="manual-general-notes-input"
                   />
                 </div>
@@ -460,7 +470,7 @@ export default function ManualOrderModal({
               <button
                 type="button"
                 className="btn-manual-submit"
-                disabled={manualSubmitting || !manualCart.length}
+                disabled={manualSubmitting || !manualCart.length || !currentTable?.id}
                 onClick={submitManualOrder}
               >
                 {manualSubmitting

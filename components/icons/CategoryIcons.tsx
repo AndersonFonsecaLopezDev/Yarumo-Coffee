@@ -263,7 +263,7 @@ export function CategoryIcon({
   if (norm.includes('postre') || norm.includes('torta') || norm.includes('tarta') || norm.includes('dulce') || norm.includes('cake')) {
     return <DessertCakeIcon size={size} className={className} />
   }
-  if (norm.includes('té') || norm.includes('te') || norm.includes('infus') || norm.includes('aromática') || norm.includes('herbal')) {
+  if (/\b(t[eé]s?|infus\w*|arom[aá]ticas?|herbal\w*)\b/i.test(norm)) {
     return <TeaLeafIcon size={size} className={className} />
   }
 

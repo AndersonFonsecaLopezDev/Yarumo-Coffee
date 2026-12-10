@@ -165,14 +165,16 @@ export default function StaffPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return
     const parsed = parseAuthError()
-    if (parsed) {
-      setAuthErrorNotice(parsed)
-      setError(parsed.message)
-    }
     const hasError =
       window.location.search.includes('error') || window.location.hash.includes('error')
     if (hasError) {
       window.history.replaceState(window.history.state, '', '/staff')
+    }
+    if (parsed) {
+      void Promise.resolve().then(() => {
+        setAuthErrorNotice(parsed)
+        setError(parsed.message)
+      })
     }
   }, [])
 
@@ -244,7 +246,9 @@ export default function StaffPage() {
     const params = new URLSearchParams(window.location.search)
     const urlTab = params.get('tab')
     if (urlTab && VALID_STAFF_TABS.includes(urlTab as StaffTab)) {
-      setTab(urlTab as StaffTab)
+      void Promise.resolve().then(() => {
+        setTab(urlTab as StaffTab)
+      })
     }
   }, [])
 
@@ -274,8 +278,10 @@ export default function StaffPage() {
       const saved = localStorage.getItem('yarumo_staff_sound')
       if (saved !== null) {
         const parsed = saved !== 'false'
-        setSoundEnabled(parsed)
         soundRef.current = parsed
+        void Promise.resolve().then(() => {
+          setSoundEnabled(parsed)
+        })
       }
     } catch {}
   }, [])

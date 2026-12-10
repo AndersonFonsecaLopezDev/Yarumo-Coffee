@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 /**
  * Normaliza cadenas de texto para búsquedas insensibles a mayúsculas, minúsculas,
@@ -15,6 +15,23 @@ export function normalizeText(text?: string | null): string {
     .trim()
 }
 
+function readFiltersFromSearch<T extends Record<string, string>>(
+  prefix: string,
+  defaults: T,
+  search: string,
+): T {
+  const params = new URLSearchParams(search)
+  const initial = { ...defaults }
+  for (const key of Object.keys(defaults) as Array<keyof T>) {
+    const paramKey = prefix ? `${prefix}_${String(key)}` : String(key)
+    const val = params.get(paramKey)
+    if (val !== null && val !== undefined) {
+      initial[key] = val as T[keyof T]
+    }
+  }
+  return initial
+}
+
 /**
  * Hook reutilizable para gestionar filtros sincronizados bidireccionalmente con los
  * parámetros de búsqueda (query params) de la URL sin recargar la página.
@@ -23,76 +40,86 @@ export function useUrlFilters<T extends Record<string, string>>(
   prefix: string,
   defaults: T,
 ) {
-  // Leer valores iniciales de la URL en el cliente
-  const [filters, setFiltersState] = useState<T>(() => {
-    if (typeof window === 'undefined') return defaults
-    const params = new URLSearchParams(window.location.search)
-    const initial = { ...defaults }
-    for (const key of Object.keys(defaults) as Array<keyof T>) {
-      const paramKey = prefix ? `${prefix}_${String(key)}` : String(key)
-      const val = params.get(paramKey)
-      if (val !== null && val !== undefined) {
-        initial[key] = val as T[keyof T]
+  const defaultsRef = useRef<T>(defaults)
+  const didHydrateRef = useRef(false)
+
+  const [filters, setFiltersState] = useState<T>(() => defaults)
+
+  // Hidratar desde la URL tras el montaje en cliente y escuchar navegación popstate
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const syncFromLocation = () => {
+      const next = readFiltersFromSearch(prefix, defaultsRef.current, window.location.search)
+      setFiltersState(next)
+    }
+
+    void Promise.resolve().then(() => {
+      syncFromLocation()
+      didHydrateRef.current = true
+    })
+
+    window.addEventListener('popstate', syncFromLocation)
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation)
+    }
+  }, [prefix])
+
+  // Sincronizar cambios de estado hacia la URL de forma pura en efecto (preservando history.state)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !didHydrateRef.current) return
+    const url = new URL(window.location.href)
+    const baseDefaults = defaultsRef.current
+    let changed = false
+
+    for (const [k, v] of Object.entries(filters)) {
+      const paramKey = prefix ? `${prefix}_${k}` : k
+      const currentParam = url.searchParams.get(paramKey)
+      if (v && v !== baseDefaults[k]) {
+        if (currentParam !== v) {
+          url.searchParams.set(paramKey, v)
+          changed = true
+        }
+      } else if (currentParam !== null) {
+        url.searchParams.delete(paramKey)
+        changed = true
       }
     }
-    return initial
-  })
 
-  // Sincronizar cambios en la URL con replaceState
-  const syncToUrl = useCallback(
-    (newFilters: T) => {
-      if (typeof window === 'undefined') return
-      const url = new URL(window.location.href)
-      for (const [k, v] of Object.entries(newFilters)) {
-        const paramKey = prefix ? `${prefix}_${k}` : k
-        if (v && v !== defaults[k]) {
-          url.searchParams.set(paramKey, v)
-        } else {
-          url.searchParams.delete(paramKey)
-        }
-      }
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-    },
-    [defaults, prefix],
-  )
+    if (changed) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${url.pathname}${url.search}${url.hash}`,
+      )
+    }
+  }, [filters, prefix])
 
-  const setFilter = useCallback(
-    <K extends keyof T>(key: K, value: T[K]) => {
-      setFiltersState((prev) => {
-        const next = { ...prev, [key]: value }
-        syncToUrl(next)
-        return next
-      })
-    },
-    [syncToUrl],
-  )
+  const setFilter = useCallback(<K extends keyof T>(key: K, value: T[K]) => {
+    didHydrateRef.current = true
+    setFiltersState((prev) => ({ ...prev, [key]: value }))
+  }, [])
 
-  const setMultipleFilters = useCallback(
-    (partial: Partial<T>) => {
-      setFiltersState((prev) => {
-        const next = { ...prev, ...partial }
-        syncToUrl(next)
-        return next
-      })
-    },
-    [syncToUrl],
-  )
+  const setMultipleFilters = useCallback((partial: Partial<T>) => {
+    didHydrateRef.current = true
+    setFiltersState((prev) => ({ ...prev, ...partial }))
+  }, [])
 
   const resetFilters = useCallback(() => {
-    setFiltersState(defaults)
-    syncToUrl(defaults)
-  }, [defaults, syncToUrl])
+    didHydrateRef.current = true
+    setFiltersState({ ...defaultsRef.current })
+  }, [])
 
-  // Contar cuántos filtros activos difieren de sus valores por defecto
   const activeCount = useMemo(() => {
+    const base = defaultsRef.current
     let count = 0
-    for (const key of Object.keys(defaults) as Array<keyof T>) {
-      if (filters[key] !== defaults[key] && Boolean(filters[key])) {
+    for (const key of Object.keys(base) as Array<keyof T>) {
+      if (filters[key] !== base[key]) {
         count++
       }
     }
     return count
-  }, [defaults, filters])
+  }, [filters])
 
   const hasActiveFilters = activeCount > 0
 

@@ -11,18 +11,19 @@ import type {
   MenuItemOptionChoice,
   MenuItemOptionGroup,
 } from '@/lib/types'
-
-export type { MenuItem, MenuCategory, CartItem, MenuItemOptionChoice, MenuItemOptionGroup }
-
 import { createClient } from '@/lib/supabase/client'
 import { CategoryIcon, SearchIcon } from '@/components/icons/CategoryIcons'
 import { ProductPlaceholder } from '@/components/ProductPlaceholder'
 import { useI18n } from '@/lib/i18n'
+import { normalizeText } from '@/lib/filters'
+import { formatCop } from '@/lib/format'
+
+export type { MenuItem, MenuCategory, CartItem, MenuItemOptionChoice, MenuItemOptionGroup }
 
 const OrderCart = dynamic(() => import('./OrderCart'), { ssr: false })
 const GalleryModal = dynamic(() => import('./GalleryModal'), { ssr: false })
 const CustomerOrderTracker = dynamic(() => import('./CustomerOrderTracker'), { ssr: false })
- 
+
 type MenuCatalogProps = {
   initialMenu: MenuItem[]
   initialCategories: MenuCategory[]
@@ -36,6 +37,7 @@ type MenuCatalogProps = {
 const CART_STORAGE_KEY_V1 = 'yarumo_customer_cart_v1'
 const CART_STORAGE_KEY = 'yarumo_customer_cart_v2'
 const FAVORITES_STORAGE_KEY = 'yarumo_user_favorites'
+const MAX_LINE_QTY = 20
 
 function generateLineId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -44,20 +46,88 @@ function generateLineId(): string {
   return `line-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 }
 
-import { normalizeText } from '@/lib/filters'
-import { formatCop } from '@/lib/format'
+function normalizeChoiceIds(ids?: string[]): string[] {
+  if (!Array.isArray(ids)) return []
+  return Array.from(new Set(ids.filter((x) => typeof x === 'string' && x.length > 0))).sort()
+}
 
-// Componente para resaltar coincidencias en la búsqueda
+function reconcileCartItems(rawItems: unknown[], menu: MenuItem[]): CartItem[] {
+  const menuById = new Map(menu.map((m) => [m.id, m]))
+  const reconciled: CartItem[] = []
+
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== 'object') continue
+    const entry = raw as Partial<CartItem>
+    if (!entry.item || typeof entry.item !== 'object' || typeof entry.item.id !== 'string') continue
+
+    const qty = typeof entry.quantity === 'number' && Number.isFinite(entry.quantity)
+      ? Math.min(MAX_LINE_QTY, Math.max(1, Math.floor(entry.quantity)))
+      : 1
+
+    const liveItem = menuById.get(entry.item.id)
+    // Si hay catálogo cargado y el producto ya no está en el catálogo activo, omitirlo salvo mocks sintéticos
+    const item = liveItem ?? (menu.length === 0 ? (entry.item as MenuItem) : null)
+    if (!item) continue
+
+    const choiceIds = normalizeChoiceIds(entry.selectedChoiceIds)
+    let resolvedChoices: MenuItemOptionChoice[] = []
+    let delta = 0
+
+    if (liveItem && choiceIds.length > 0 && Array.isArray(liveItem.option_groups)) {
+      const choiceMap = new Map<string, MenuItemOptionChoice>()
+      for (const grp of liveItem.option_groups) {
+        for (const ch of grp.choices || []) {
+          choiceMap.set(ch.id, ch)
+        }
+      }
+      resolvedChoices = choiceIds
+        .map((id) => choiceMap.get(id))
+        .filter((ch): ch is MenuItemOptionChoice => Boolean(ch))
+      delta = resolvedChoices.reduce((sum, ch) => sum + (ch.price_delta_cop || 0), 0)
+    } else if (!liveItem && Array.isArray(entry.selectedChoices)) {
+      resolvedChoices = entry.selectedChoices
+      delta = resolvedChoices.reduce((sum, ch) => sum + (ch.price_delta_cop || 0), 0)
+    }
+
+    const effectivePrice = liveItem
+      ? liveItem.price_cop + delta
+      : typeof entry.effectivePrice === 'number' && Number.isFinite(entry.effectivePrice) && entry.effectivePrice >= 0
+        ? entry.effectivePrice
+        : item.price_cop + delta
+
+    reconciled.push({
+      id: typeof entry.id === 'string' && entry.id ? entry.id : generateLineId(),
+      item,
+      quantity: qty,
+      notes: typeof entry.notes === 'string' ? entry.notes.slice(0, 200) : '',
+      selectedChoiceIds: liveItem ? resolvedChoices.map((c) => c.id).sort() : choiceIds,
+      selectedChoices: resolvedChoices,
+      effectivePrice,
+    })
+  }
+
+  return reconciled
+}
+
+// Componente para resaltar coincidencias en la búsqueda sin desfase por espacios o tildes
 function HighlightMatch({ text, query }: { text: string; query: string }) {
-  if (!query.trim()) return <>{text}</>
-  const normQuery = normalizeText(query)
-  const normText = normalizeText(text)
-  const matchIndex = normText.indexOf(normQuery)
+  const trimmedQuery = query.trim()
+  if (!trimmedQuery) return <>{text}</>
+
+  const normQuery = normalizeText(trimmedQuery)
+  if (!normQuery) return <>{text}</>
+
+  const rawNorm = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+
+  const matchIndex = rawNorm.indexOf(normQuery)
   if (matchIndex === -1) return <>{text}</>
 
   const before = text.slice(0, matchIndex)
-  const matched = text.slice(matchIndex, matchIndex + query.length)
-  const after = text.slice(matchIndex + query.length)
+  const matched = text.slice(matchIndex, matchIndex + normQuery.length)
+  const after = text.slice(matchIndex + normQuery.length)
 
   return (
     <>
@@ -70,9 +140,12 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   )
 }
 
-// Retorna exclusivamente las etiquetas guardadas para el producto
 function getProductTags(item: MenuItem): string[] {
   return Array.isArray(item.tags) ? item.tags : []
+}
+
+function hasRequiredOptionGroups(item: MenuItem): boolean {
+  return Boolean(item.option_groups?.some((g) => g.required && (g.choices?.length ?? 0) > 0))
 }
 
 export default function MenuCatalog({
@@ -96,18 +169,12 @@ export default function MenuCatalog({
     return null
   })
   const [deepLinkNotice, setDeepLinkNotice] = useState<string>('')
-  const [favorites, setFavorites] = useState<Set<string>>(() => {
-    if (typeof window === 'undefined') return new Set()
-    try {
-      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY)
-      return raw ? new Set(JSON.parse(raw)) : new Set()
-    } catch {
-      return new Set()
-    }
-  })
+  const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
+  const [cart, setCart] = useState<CartItem[]>([])
+  const [storageHydrated, setStorageHydrated] = useState(false)
   const [tableOrders, setTableOrders] = useState<TableOrder[]>([])
   const [toastMessage, setToastMessage] = useState<string>('')
-  const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     return () => {
@@ -117,15 +184,85 @@ export default function MenuCatalog({
     }
   }, [])
 
-  // Referencia a las pestañas para navegación por teclado ARIA
+  // Hidratación segura de favoritos y carrito en cliente (evita Hydration Mismatch SSR y reconcilia precios)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    let active = true
+
+    void Promise.resolve().then(() => {
+      if (!active) return
+      try {
+        const rawFavs = localStorage.getItem(FAVORITES_STORAGE_KEY)
+        if (rawFavs) {
+          const parsedFavs = JSON.parse(rawFavs)
+          if (Array.isArray(parsedFavs)) {
+            setFavorites(new Set(parsedFavs.filter((id): id is string => typeof id === 'string')))
+          }
+        }
+      } catch {}
+
+      try {
+        const now = Date.now()
+        const rawV2 = localStorage.getItem(CART_STORAGE_KEY)
+        if (rawV2) {
+          const parsed = JSON.parse(rawV2)
+          if (parsed?.savedAt && now - parsed.savedAt > 24 * 60 * 60 * 1000) {
+            localStorage.removeItem(CART_STORAGE_KEY)
+          } else if (Array.isArray(parsed?.items)) {
+            setCart(reconcileCartItems(parsed.items, initialMenu))
+          }
+        } else {
+          const rawV1 = localStorage.getItem(CART_STORAGE_KEY_V1)
+          if (rawV1) {
+            const parsedV1 = JSON.parse(rawV1)
+            if (
+              parsedV1?.savedAt &&
+              now - parsedV1.savedAt <= 24 * 60 * 60 * 1000 &&
+              Array.isArray(parsedV1.items)
+            ) {
+              setCart(reconcileCartItems(parsedV1.items, initialMenu))
+              try {
+                localStorage.removeItem(CART_STORAGE_KEY_V1)
+              } catch {}
+            }
+          }
+        }
+      } catch {}
+
+      setStorageHydrated(true)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [initialMenu])
+
+  useEffect(() => {
+    if (!storageHydrated) return
+    try {
+      localStorage.setItem(
+        CART_STORAGE_KEY,
+        JSON.stringify({
+          version: 2,
+          savedAt: Date.now(),
+          items: cart,
+        }),
+      )
+    } catch {}
+  }, [cart, storageHydrated])
+
+  // Referencia a las pestañas para navegación por teclado ARIA y carrusel
   const tabsContainerRef = useRef<HTMLDivElement>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
+  const [hasAnyOverflow, setHasAnyOverflow] = useState(false)
 
   const updateScrollState = useCallback(() => {
     const el = tabsContainerRef.current
     if (!el) return
     const { scrollLeft, scrollWidth, clientWidth } = el
+    const overflows = scrollWidth > clientWidth + 2
+    setHasAnyOverflow(overflows)
     setCanScrollLeft(scrollLeft > 2)
     setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 2)
   }, [])
@@ -162,84 +299,29 @@ export default function MenuCatalog({
       el.removeEventListener('wheel', handleWheel)
       ro.disconnect()
     }
-  }, [updateScrollState])
+  }, [updateScrollState, favorites.size, initialCategories.length])
 
   const scrollCategory = (direction: 'left' | 'right') => {
     const el = tabsContainerRef.current
     if (!el) return
-    const scrollAmount = Math.round(el.clientWidth * 0.8)
+    const scrollAmount = Math.round(el.clientWidth * 0.75)
     el.scrollBy({
       left: direction === 'left' ? -scrollAmount : scrollAmount,
       behavior: 'smooth',
     })
   }
 
-  // 1. Carrito con persistencia en localStorage (versión 2 con migración de v1 y caducidad de 24h)
-  const [cart, setCart] = useState<CartItem[]>(() => {
-    if (typeof window === 'undefined') return []
-    try {
-      const now = Date.now()
-      // Intentar cargar v2
-      const rawV2 = localStorage.getItem(CART_STORAGE_KEY)
-      if (rawV2) {
-        const parsed = JSON.parse(rawV2)
-        if (parsed.savedAt && now - parsed.savedAt > 24 * 60 * 60 * 1000) {
-          localStorage.removeItem(CART_STORAGE_KEY)
-          return []
-        }
-        if (Array.isArray(parsed.items)) {
-          return parsed.items.map((it: CartItem) => ({
-            ...it,
-            id: it.id || generateLineId(),
-          }))
-        }
-      }
-
-      // Migrar con gracia formato v1 anterior si existe y no ha caducado
-      const rawV1 = localStorage.getItem(CART_STORAGE_KEY_V1)
-      if (rawV1) {
-        const parsedV1 = JSON.parse(rawV1)
-        if (parsedV1.savedAt && now - parsedV1.savedAt <= 24 * 60 * 60 * 1000 && Array.isArray(parsedV1.items)) {
-          const migrated: CartItem[] = parsedV1.items.map((it: CartItem) => ({
-            ...it,
-            id: it.id || generateLineId(),
-          }))
-          try {
-            localStorage.removeItem(CART_STORAGE_KEY_V1)
-          } catch {}
-          return migrated
-        }
-      }
-      return []
-    } catch {
-      return []
-    }
-  })
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        CART_STORAGE_KEY,
-        JSON.stringify({
-          version: 2,
-          savedAt: Date.now(),
-          items: cart,
-        }),
-      )
-    } catch {}
-  }, [cart])
-
-  // El mapa suma cantidades de todas las líneas para reflejar el total real de ese producto
   const cartQuantityMap = useMemo(() => {
     const map = new Map<string, number>()
     for (const entry of cart) {
+      if (!entry?.item?.id) continue
       const current = map.get(entry.item.id) || 0
       map.set(entry.item.id, current + entry.quantity)
     }
     return map
   }, [cart])
 
-  // 2. Deep link: abrir GalleryModal de producto por initialItemId o por ?item=id
+  // Deep link: abrir GalleryModal por initialItemId o ?item=id
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
@@ -260,12 +342,11 @@ export default function MenuCatalog({
           }
         }, 50)
 
-        // Limpiar URL si venía por parámetro ?item=
         if (urlItemId) {
           params.delete('item')
           const remainingQuery = params.toString()
           const newUrl = `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}${window.location.hash || ''}`
-          window.history.replaceState({}, '', newUrl)
+          window.history.replaceState(window.history.state, '', newUrl)
         }
         return () => clearTimeout(timer)
       } else {
@@ -289,6 +370,9 @@ export default function MenuCatalog({
       } else {
         next.add(itemId)
       }
+      if (next.size === 0) {
+        setSelectedCategoryId((curr) => (curr === 'favorites' ? 'all' : curr))
+      }
       try {
         localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from(next)))
       } catch {}
@@ -296,36 +380,49 @@ export default function MenuCatalog({
     })
   }, [])
 
-  // 3. Cargar comandas en tiempo real si hay mesa activa
-  const fetchTableOrders = useCallback(async (tableId: string, token: string) => {
-    const { data } = await supabase.rpc('get_table_orders', {
-      p_table_id: tableId,
-      p_table_token: token,
-    })
-    if (data) {
-      setTableOrders(data as TableOrder[])
+  // Cargar comandas en tiempo real si hay mesa activa (clave estable por table?.id)
+  const fetchTableOrders = useCallback(
+    async (tableId: string, token: string) => {
+      try {
+        const { data, error } = await supabase.rpc('get_table_orders', {
+          p_table_id: tableId,
+          p_table_token: token,
+        })
+        if (!error && data) {
+          setTableOrders(data as TableOrder[])
+        }
+      } catch {}
+    },
+    [supabase],
+  )
+
+  const handleOrdersRefresh = useCallback(() => {
+    if (table?.id && mesaToken) {
+      void fetchTableOrders(table.id, mesaToken)
     }
-  }, [supabase])
+  }, [table?.id, mesaToken, fetchTableOrders])
 
   useEffect(() => {
     let active = true
-    if (!table || !mesaToken) return
+    if (!table?.id || !mesaToken) return
+    const tableId = table.id
+
     void Promise.resolve().then(() => {
-      if (active) void fetchTableOrders(table.id, mesaToken)
+      if (active) void fetchTableOrders(tableId, mesaToken)
     })
 
     const channel = supabase
-      .channel(`catalog-table-orders-${table.id}`)
+      .channel(`catalog-table-orders-${tableId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'order_requests',
-          filter: `table_id=eq.${table.id}`,
+          filter: `table_id=eq.${tableId}`,
         },
         () => {
-          void fetchTableOrders(table.id, mesaToken)
+          if (active) void fetchTableOrders(tableId, mesaToken)
         },
       )
       .subscribe()
@@ -334,7 +431,7 @@ export default function MenuCatalog({
       active = false
       void supabase.removeChannel(channel)
     }
-  }, [table, mesaToken, fetchTableOrders, supabase])
+  }, [table?.id, mesaToken, fetchTableOrders, supabase])
 
   const latestOrder = useMemo(() => {
     if (!tableOrders.length) return null
@@ -344,7 +441,7 @@ export default function MenuCatalog({
     return inFlight || tableOrders[0]
   }, [tableOrders])
 
-  // 4. Filtrado del menú por category_id y búsqueda insensible a tildes
+  // Filtrado del menú por categoría y búsqueda bilingüe insensible a tildes
   const filteredMenu = useMemo(() => {
     const normalizedQuery = normalizeText(deferredQuery)
 
@@ -361,11 +458,14 @@ export default function MenuCatalog({
 
       if (!normalizedQuery) return true
 
-      const nameNorm = normalizeText(item.name)
-      const descNorm = normalizeText(item.description || '')
-      const catNorm = normalizeText(item.category || '')
-
-      return nameNorm.includes(normalizedQuery) || descNorm.includes(normalizedQuery) || catNorm.includes(normalizedQuery)
+      const fields = [
+        item.name,
+        item.name_en,
+        item.description,
+        item.description_en,
+        item.category,
+      ]
+      return fields.some((f) => normalizeText(f).includes(normalizedQuery))
     })
   }, [initialMenu, deferredQuery, selectedCategoryId, favorites])
 
@@ -377,18 +477,19 @@ export default function MenuCatalog({
       choiceIds: string[] = [],
       choices: MenuItemOptionChoice[] = [],
     ) => {
+      const normalizedIds = normalizeChoiceIds(choiceIds)
       setCart((prev) => {
-        const targetNotes = customNotes.trim().slice(0, 200)
+        const targetNotes = customNotes.trim().slice(0, 150)
         const effectivePrice = item.price_cop + (extraPrice > 0 ? extraPrice : 0)
         const idx = prev.findIndex(
           (entry) =>
             entry.item.id === item.id &&
             (entry.notes || '').trim() === targetNotes &&
-            JSON.stringify(entry.selectedChoiceIds || []) === JSON.stringify(choiceIds),
+            JSON.stringify(normalizeChoiceIds(entry.selectedChoiceIds)) === JSON.stringify(normalizedIds),
         )
         if (idx >= 0) {
           const copy = [...prev]
-          copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + 1 }
+          copy[idx] = { ...copy[idx], quantity: Math.min(MAX_LINE_QTY, copy[idx].quantity + 1) }
           return copy
         }
         return [
@@ -398,7 +499,7 @@ export default function MenuCatalog({
             item,
             quantity: 1,
             notes: targetNotes,
-            selectedChoiceIds: choiceIds,
+            selectedChoiceIds: normalizedIds,
             selectedChoices: choices,
             effectivePrice,
           },
@@ -407,16 +508,16 @@ export default function MenuCatalog({
       if (toastTimeoutRef.current) {
         clearTimeout(toastTimeoutRef.current)
       }
-      setToastMessage(`✓ ${item.name} ${t('toast_item_added')}`)
+      const localizedName = language === 'en' && item.name_en ? item.name_en : item.name
+      setToastMessage(`✓ ${localizedName} ${t('toast_item_added')}`)
       toastTimeoutRef.current = setTimeout(() => {
         setToastMessage('')
         toastTimeoutRef.current = null
       }, 2400)
     },
-    [t],
+    [t, language],
   )
 
-  // Stepper de la tarjeta de catálogo y del modal de detalle: opera sobre la línea más reciente
   const updateCartQuantityByProduct = useCallback(
     (productId: string, delta: number) => {
       setCart((prev) => {
@@ -447,7 +548,7 @@ export default function MenuCatalog({
         }
 
         const target = prev[targetIdx]
-        const nextQty = target.quantity + delta
+        const nextQty = Math.min(MAX_LINE_QTY, target.quantity + delta)
         const copy = [...prev]
 
         if (nextQty > 0) {
@@ -455,7 +556,6 @@ export default function MenuCatalog({
           return copy
         }
 
-        // Si llega a 0, eliminar esta línea específica
         copy.splice(targetIdx, 1)
         return copy
       })
@@ -463,7 +563,6 @@ export default function MenuCatalog({
     [initialMenu],
   )
 
-  // Actualización por ID de línea para el carrito desplegable (OrderCart)
   const updateCartQuantity = useCallback((lineIdOrIndex: number | string, delta: number) => {
     setCart((prev) =>
       prev
@@ -473,7 +572,7 @@ export default function MenuCatalog({
               ? idx === lineIdOrIndex
               : entry.id === lineIdOrIndex || (entry.id == null && entry.item.id === lineIdOrIndex)
           if (matches) {
-            const nextQty = entry.quantity + delta
+            const nextQty = Math.min(MAX_LINE_QTY, entry.quantity + delta)
             return nextQty > 0 ? { ...entry, quantity: nextQty } : null
           }
           return entry
@@ -489,7 +588,7 @@ export default function MenuCatalog({
           typeof lineIdOrIndex === 'number'
             ? idx === lineIdOrIndex
             : entry.id === lineIdOrIndex || (entry.id == null && entry.item.id === lineIdOrIndex)
-        return matches ? { ...entry, notes } : entry
+        return matches ? { ...entry, notes: notes.slice(0, 150) } : entry
       }),
     )
   }, [])
@@ -517,10 +616,9 @@ export default function MenuCatalog({
     })
   }
 
-  // Navegación por teclado accesible en pestañas (patrón WAI-ARIA tablist)
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const tabs = Array.from(tabsContainerRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') || [])
-    const currentIndex = tabs.findIndex((t) => t === document.activeElement)
+    const currentIndex = tabs.findIndex((el) => el === document.activeElement)
     if (currentIndex === -1) return
 
     let nextIndex = currentIndex
@@ -543,12 +641,7 @@ export default function MenuCatalog({
 
   return (
     <>
-      {table && mesaToken && latestOrder && (
-        <CustomerOrderTracker
-          latestOrder={latestOrder}
-          onRefresh={() => fetchTableOrders(table.id, mesaToken)}
-        />
-      )}
+      {table && mesaToken && latestOrder && <CustomerOrderTracker latestOrder={latestOrder} />}
 
       <section className="catalog-section" id="menu" aria-label={t('catalog_aria')}>
         <div className="catalog-header">
@@ -576,7 +669,6 @@ export default function MenuCatalog({
           </div>
         )}
 
-        {/* Barra sticky con búsqueda y pestañas de categorías */}
         <div className="sticky-filter-wrapper">
           <div className="filter-bar">
             <div className="search-container">
@@ -603,24 +695,26 @@ export default function MenuCatalog({
             </div>
 
             <div
-              className={`category-scroll-container ${canScrollLeft ? 'has-overflow-left' : ''} ${canScrollRight ? 'has-overflow-right' : ''}`}
+              className={`category-scroll-container ${hasAnyOverflow ? 'has-any-overflow' : ''} ${canScrollLeft ? 'has-overflow-left' : ''} ${canScrollRight ? 'has-overflow-right' : ''}`}
             >
               {canScrollLeft && (
                 <button
                   type="button"
                   className="category-scroll-btn category-scroll-left"
                   onClick={() => scrollCategory('left')}
-                  aria-hidden="true"
+                  aria-label={language === 'en' ? 'Previous categories' : 'Categorías anteriores'}
                   tabIndex={-1}
                 >
-                  ‹
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
                 </button>
               )}
 
               <div
                 className="category-tabs"
                 role="tablist"
-                aria-label="Categorías de la carta"
+                aria-label={t('catalog_aria')}
                 ref={tabsContainerRef}
                 onKeyDown={handleTabKeyDown}
               >
@@ -649,7 +743,9 @@ export default function MenuCatalog({
                     onClick={(e) => handleSelectCategory('favorites', e)}
                   >
                     <CategoryIcon category="Favoritos" size={17} />
-                    <span>{t('tab_favorites')} ({favorites.size})</span>
+                    <span>
+                      {t('tab_favorites')} ({favorites.size})
+                    </span>
                   </button>
                 )}
                 {initialCategories.map((cat) => (
@@ -675,24 +771,27 @@ export default function MenuCatalog({
                   type="button"
                   className="category-scroll-btn category-scroll-right"
                   onClick={() => scrollCategory('right')}
-                  aria-hidden="true"
+                  aria-label={language === 'en' ? 'Next categories' : 'Siguientes categorías'}
                   tabIndex={-1}
                 >
-                  ›
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
                 </button>
               )}
             </div>
           </div>
         </div>
 
-        {/* Cuadrícula de productos */}
-        <div id="panel-menu" role="tabpanel" aria-labelledby={selectedCategoryId === 'all' ? 'tab-all' : `tab-${selectedCategoryId}`}>
+        <div
+          id="panel-menu"
+          role="tabpanel"
+          aria-labelledby={selectedCategoryId === 'all' ? 'tab-all' : `tab-${selectedCategoryId}`}
+        >
           {filteredMenu.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}>
               <p style={{ fontSize: '1.1rem', marginBottom: 8 }}>
-                {selectedCategoryId === 'favorites'
-                  ? t('no_favorites')
-                  : t('no_results')}
+                {selectedCategoryId === 'favorites' ? t('no_favorites') : t('no_results')}
               </p>
               <button
                 type="button"
@@ -714,6 +813,12 @@ export default function MenuCatalog({
                 const cartQty = cartQuantityMap.get(item.id) || 0
                 const displayName = language === 'en' && item.name_en ? item.name_en : item.name
                 const displayDesc = language === 'en' && item.description_en ? item.description_en : item.description
+                const matchedCat = initialCategories.find(
+                  (c) => (item.category_id && c.id === item.category_id) || c.name === item.category,
+                )
+                const displayCategory =
+                  language === 'en' && matchedCat?.name_en ? matchedCat.name_en : item.category
+                const requiresModal = hasRequiredOptionGroups(item)
 
                 return (
                   <article
@@ -734,7 +839,10 @@ export default function MenuCatalog({
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') setGalleryItem(item)
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setGalleryItem(item)
+                          }
                         }}
                         aria-label={`${t('media_details_aria_prefix')} ${displayName}`}
                       >
@@ -747,7 +855,7 @@ export default function MenuCatalog({
                           placeholder="blur"
                           blurDataURL="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iOCIgaGVpZ2h0PSI2IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjYiIGZpbGw9IiMxODM2MmYiLz48L3N2Zz4="
                         />
-                        <span className="item-badge-category">{item.category}</span>
+                        <span className="item-badge-category">{displayCategory}</span>
                         {hasGallery && (
                           <span className="item-gallery-badge">
                             📷 +{item.gallery_urls?.length ?? 0}
@@ -761,12 +869,15 @@ export default function MenuCatalog({
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') setGalleryItem(item)
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setGalleryItem(item)
+                          }
                         }}
                         aria-label={`${t('media_details_simple_prefix')} ${displayName}`}
                       >
                         <ProductPlaceholder category={item.category} />
-                        <span className="item-badge-category">{item.category}</span>
+                        <span className="item-badge-category">{displayCategory}</span>
                       </div>
                     )}
 
@@ -774,7 +885,11 @@ export default function MenuCatalog({
                       type="button"
                       className={`item-fav-btn ${isFav ? 'is-favorite' : ''}`}
                       onClick={() => toggleFavorite(item.id)}
-                      aria-label={isFav ? `${t('fav_remove_prefix')} ${displayName}` : `${t('fav_add_prefix')} ${displayName}`}
+                      aria-label={
+                        isFav
+                          ? `${t('fav_remove_prefix')} ${displayName}`
+                          : `${t('fav_add_prefix')} ${displayName}`
+                      }
                       title={isFav ? t('fav_remove_prefix') : t('fav_add_prefix')}
                     >
                       <svg
@@ -819,12 +934,16 @@ export default function MenuCatalog({
 
                         <div className="item-footer-actions">
                           {cartQty > 0 ? (
-                            <div className="item-stepper" role="group" aria-label={`${t('stepper_modify_prefix')} ${item.name}`}>
+                            <div
+                              className="item-stepper"
+                              role="group"
+                              aria-label={`${t('stepper_modify_prefix')} ${displayName}`}
+                            >
                               <button
                                 type="button"
                                 className="stepper-btn stepper-btn-minus"
                                 onClick={() => updateCartQuantityByProduct(item.id, -1)}
-                                aria-label={`${t('stepper_minus_prefix')} ${item.name}`}
+                                aria-label={`${t('stepper_minus_prefix')} ${displayName}`}
                               >
                                 −
                               </button>
@@ -835,7 +954,8 @@ export default function MenuCatalog({
                                 type="button"
                                 className="stepper-btn stepper-btn-plus"
                                 onClick={() => updateCartQuantityByProduct(item.id, 1)}
-                                aria-label={`${t('stepper_plus_prefix')} ${item.name}`}
+                                disabled={cartQty >= MAX_LINE_QTY}
+                                aria-label={`${t('stepper_plus_prefix')} ${displayName}`}
                               >
                                 +
                               </button>
@@ -844,8 +964,8 @@ export default function MenuCatalog({
                             <button
                               type="button"
                               className="item-add-btn add-to-cart-btn"
-                              onClick={() => addToCart(item)}
-                              aria-label={`${t('btn_order')} ${item.name}`}
+                              onClick={() => (requiresModal ? setGalleryItem(item) : addToCart(item))}
+                              aria-label={`${t('btn_order')} ${displayName}`}
                             >
                               <span>+</span>
                               <span>{t('btn_order')}</span>
@@ -855,14 +975,13 @@ export default function MenuCatalog({
                       </div>
                     </div>
                   </article>
-                );
+                )
               })}
             </div>
           )}
         </div>
       </section>
 
-      {/* Carrito flotante cargado dinámicamente */}
       <OrderCart
         cart={cart}
         table={table}
@@ -870,9 +989,7 @@ export default function MenuCatalog({
         tableOrders={tableOrders}
         whatsappNumber={whatsappDeliveryNumber}
         estimatedWaitTime={estimatedWaitTime}
-        onOrdersRefresh={() => {
-          if (table && mesaToken) void fetchTableOrders(table.id, mesaToken)
-        }}
+        onOrdersRefresh={handleOrdersRefresh}
         onUpdateQuantity={updateCartQuantity}
         onUpdateItemNotes={updateCartItemNotes}
         onRemoveItem={removeCartItem}
@@ -882,7 +999,13 @@ export default function MenuCatalog({
           if (toastTimeoutRef.current) {
             clearTimeout(toastTimeoutRef.current)
           }
-          setToastMessage(`${t('toast_order_success_prefix')} #${orderId.slice(0, 5)}`)
+          setToastMessage(
+            orderId === 'whatsapp'
+              ? language === 'en'
+                ? '✓ Order ready in WhatsApp'
+                : '✓ Pedido enviado a WhatsApp'
+              : `${t('toast_order_success_prefix')} #${orderId.slice(0, 5)}`,
+          )
           toastTimeoutRef.current = setTimeout(() => {
             setToastMessage('')
             toastTimeoutRef.current = null
@@ -890,7 +1013,6 @@ export default function MenuCatalog({
         }}
       />
 
-      {/* Modal de galería y personalización cargado dinámicamente */}
       {galleryItem && (
         <GalleryModal
           key={galleryItem.id}
@@ -904,7 +1026,6 @@ export default function MenuCatalog({
         />
       )}
 
-      {/* Toast de confirmación con aria-live */}
       {toastMessage && (
         <div className="toast-notice" role="status" aria-live="polite">
           <span>{toastMessage}</span>
