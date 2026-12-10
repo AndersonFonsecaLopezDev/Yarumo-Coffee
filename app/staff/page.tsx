@@ -70,10 +70,17 @@ const VALID_STAFF_TABS: StaffTab[] = [
   'help',
 ]
 
+const VALID_STAFF_ROLES = new Set(['owner', 'manager', 'staff'])
+
+const ORDER_SELECT_FIELDS =
+  'id, table_id, status, notes, source, payment_method, paid_at, created_at, acknowledged_at, delivered_at, table:cafe_tables(label), items:order_request_items(id, name_snapshot, price_cop_snapshot, quantity, item_notes)'
+
 type AuthErrorNotice = {
   title: string
   message: string
 }
+
+type ChannelState = 'connected' | 'connecting' | 'disconnected'
 
 function parseAuthError(): AuthErrorNotice | null {
   if (typeof window === 'undefined') return null
@@ -83,7 +90,6 @@ function parseAuthError(): AuthErrorNotice | null {
   let errorCode = searchParams.get('error_code')
   let errorDesc = searchParams.get('error_description')
 
-  // Si no está en searchParams, buscar en el fragmento hash (#error=...)
   if (!errorParam && !errorCode && window.location.hash) {
     const hash = window.location.hash.replace(/^#/, '')
     const hashParams = new URLSearchParams(hash)
@@ -101,7 +107,8 @@ function parseAuthError(): AuthErrorNotice | null {
   ) {
     return {
       title: 'Usuario no identificado',
-      message: 'Tu cuenta de Google no está registrada en el sistema del establecimiento. El administrador debe dar de alta tu correo antes de poder ingresar.',
+      message:
+        'Tu cuenta de Google no está registrada en el sistema del establecimiento. El administrador debe dar de alta tu correo antes de poder ingresar.',
     }
   }
   if (errorParam === 'not_authorized') {
@@ -123,11 +130,23 @@ function parseAuthError(): AuthErrorNotice | null {
     }
   }
 
-  const clean = errorDesc ? decodeURIComponent(errorDesc.replace(/\+/g, ' ')) : 'Usuario no identificado o sin permisos de acceso.'
+  // URLSearchParams.get() ya decodifica la cadena; evitar doble decodeURIComponent
+  const clean = errorDesc
+    ? errorDesc.replace(/\+/g, ' ')
+    : 'Usuario no identificado o sin permisos de acceso.'
   return {
     title: 'Usuario no identificado',
     message: clean,
   }
+}
+
+function extractRoleString(raw: unknown): string {
+  if (typeof raw === 'string') return raw.trim().toLowerCase()
+  if (Array.isArray(raw) && raw.length > 0) return extractRoleString(raw[0])
+  if (raw && typeof raw === 'object' && 'role' in raw) {
+    return String((raw as { role?: string }).role || '').trim().toLowerCase()
+  }
+  return ''
 }
 
 export default function StaffPage() {
@@ -138,21 +157,22 @@ export default function StaffPage() {
   const [password, setPassword] = useState('')
   const [isLoggingIn, setIsLoggingIn] = useState(false)
   const [isGoogleLoggingIn, setIsGoogleLoggingIn] = useState(false)
-  const [authErrorNotice, setAuthErrorNotice] = useState<AuthErrorNotice | null>(parseAuthError)
-  const [error, setError] = useState<string>(() => {
-    const initial = parseAuthError()
-    return initial ? initial.message : ''
-  })
+  const [authErrorNotice, setAuthErrorNotice] = useState<AuthErrorNotice | null>(null)
+  const [error, setError] = useState<string>('')
+  const [loadError, setLoadError] = useState<string>('')
 
-  // Limpiar parámetros de error de la barra de direcciones
+  // Leer y limpiar errores de auth solo en cliente (evita hydration mismatch)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const hasError =
-        window.location.search.includes('error') ||
-        window.location.hash.includes('error')
-      if (hasError) {
-        window.history.replaceState({}, '', '/staff')
-      }
+    if (typeof window === 'undefined') return
+    const parsed = parseAuthError()
+    if (parsed) {
+      setAuthErrorNotice(parsed)
+      setError(parsed.message)
+    }
+    const hasError =
+      window.location.search.includes('error') || window.location.hash.includes('error')
+    if (hasError) {
+      window.history.replaceState(window.history.state, '', '/staff')
     }
   }, [])
 
@@ -173,6 +193,7 @@ export default function StaffPage() {
   const [promotions, setPromotions] = useState<Promotion[]>([])
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const [tables, setTables] = useState<CafeTable[]>([])
+  const tablesRef = useRef<CafeTable[]>([])
   const [heroImageUrl, setHeroImageUrl] = useState('/yarumo-cover-cafe.webp')
   const [whatsappDeliveryNumber, setWhatsappDeliveryNumber] = useState('573192208938')
   const [siteName, setSiteName] = useState('Yarumo Coffee')
@@ -184,9 +205,16 @@ export default function StaffPage() {
   })
   const [estimatedWaitTime, setEstimatedWaitTime] = useState('15–20 min')
   const [siteSettingsMap, setSiteSettingsMap] = useState<Record<string, string>>({})
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const [settingsVersion, setSettingsVersion] = useState(0)
+
   const staffTabsRef = useRef<HTMLElement>(null)
   const [tabsCanScrollLeft, setTabsCanScrollLeft] = useState(false)
   const [tabsCanScrollRight, setTabsCanScrollRight] = useState(false)
+
+  useEffect(() => {
+    tablesRef.current = tables
+  }, [tables])
 
   const updateStaffTabsOverflow = useCallback(() => {
     const el = staffTabsRef.current
@@ -195,9 +223,10 @@ export default function StaffPage() {
     setTabsCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
   }, [])
 
+  // Registrar observer de pestañas cada vez que el panel autenticado se monta o cambia el rol
   useEffect(() => {
     const el = staffTabsRef.current
-    if (!el) return
+    if (!el || !user) return
     updateStaffTabsOverflow()
     el.addEventListener('scroll', updateStaffTabsOverflow, { passive: true })
     const ro = new ResizeObserver(updateStaffTabsOverflow)
@@ -206,159 +235,259 @@ export default function StaffPage() {
       el.removeEventListener('scroll', updateStaffTabsOverflow)
       ro.disconnect()
     }
-  }, [updateStaffTabsOverflow])
+  }, [updateStaffTabsOverflow, user, role])
 
-  // Pestaña activa (inicializada desde URL sin efectos secundarios)
-  const [tab, setTab] = useState<StaffTab>(() => {
-    if (typeof window === 'undefined') return 'activity'
+  const [tab, setTab] = useState<StaffTab>('activity')
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     const urlTab = params.get('tab')
     if (urlTab && VALID_STAFF_TABS.includes(urlTab as StaffTab)) {
-      return urlTab as StaffTab
+      setTab(urlTab as StaffTab)
     }
-    return 'activity'
-  })
+  }, [])
 
   const handleSelectTab = useCallback((newTab: StaffTab) => {
     setTab(newTab)
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', newTab)
-      window.history.replaceState({}, '', url.toString())
+      window.history.replaceState(window.history.state, '', url.toString())
     }
-  }, [setTab])
+  }, [])
 
-  // Alertas / Toasts
   const [alerts, setAlerts] = useState<StaffAlert[]>([])
+  const handleDismissAlert = useCallback((id: string) => {
+    setAlerts((prev) => prev.filter((a) => a.id !== id))
+  }, [])
+  const handleAlertClick = useCallback(() => {
+    handleSelectTab('activity')
+  }, [handleSelectTab])
 
-  // Notificaciones y estado de conexión Realtime (inicializados perezosamente)
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true
-    const saved = localStorage.getItem('yarumo_staff_sound')
-    return saved !== null ? saved !== 'false' : true
-  })
-  const soundRef = useRef(soundEnabled)
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true)
+  const soundRef = useRef(true)
 
-  const [realtimeStatus, setRealtimeStatus] = useState<'connected' | 'connecting' | 'disconnected'>('connecting')
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const saved = localStorage.getItem('yarumo_staff_sound')
+      if (saved !== null) {
+        const parsed = saved !== 'false'
+        setSoundEnabled(parsed)
+        soundRef.current = parsed
+      }
+    } catch {}
+  }, [])
+
+  const [serviceChannelStatus, setServiceChannelStatus] = useState<ChannelState>('connecting')
+  const [orderChannelStatus, setOrderChannelStatus] = useState<ChannelState>('connecting')
+  const realtimeStatus: ChannelState =
+    serviceChannelStatus === 'disconnected' || orderChannelStatus === 'disconnected'
+      ? 'disconnected'
+      : serviceChannelStatus === 'connected' && orderChannelStatus === 'connected'
+        ? 'connected'
+        : 'connecting'
+
   const [isManualRefreshing, setIsManualRefreshing] = useState(false)
+  const inFlightLoadRef = useRef<Promise<void> | null>(null)
 
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev
       soundRef.current = next
       if (typeof window !== 'undefined') {
-        localStorage.setItem('yarumo_staff_sound', next ? 'true' : 'false')
+        try {
+          localStorage.setItem('yarumo_staff_sound', next ? 'true' : 'false')
+        } catch {}
       }
       if (next) {
-        playWaiterChime()
+        void playWaiterChime()
       }
       return next
     })
-  }, [setSoundEnabled])
+  }, [])
+
+  const clearSessionState = useCallback(() => {
+    setUser(null)
+    setRole('')
+    setEmail('')
+    setPassword('')
+    setRequests([])
+    setOrders([])
+    setItems([])
+    setCategories([])
+    setPromotions([])
+    setRecommendations([])
+    setTables([])
+    setAlerts([])
+    setSiteSettingsMap({})
+    setSettingsLoaded(false)
+    setLoadError('')
+  }, [])
 
   const load = useCallback(async () => {
-    const { data: sessionData } = await supabase.auth.getSession()
-    if (!sessionData.session?.user) {
-      setUser(null)
-      setRole('')
-      return
+    if (inFlightLoadRef.current) {
+      return inFlightLoadRef.current
     }
 
-    setUser(sessionData.session.user.email || 'Staff')
+    const run = (async () => {
+      try {
+        // Verificar usuario autenticado contra servidor (fallback a sesión si el mock E2E solo responde getSession)
+        const { data: userData, error: userErr } = await supabase.auth.getUser()
+        let activeUser = userData?.user ?? null
+        if (!activeUser && userErr) {
+          const { data: sessionData } = await supabase.auth.getSession()
+          activeUser = sessionData.session?.user ?? null
+        }
 
-    // 1. Rol
-    const roleRes = await supabase.rpc('get_my_role')
-    if (roleRes.data) {
-      const roleStr = typeof roleRes.data === 'string' ? roleRes.data : Array.isArray(roleRes.data) ? (roleRes.data[0] || '') : (roleRes.data as { role?: string })?.role || ''
-      setRole(String(roleStr || ''))
-    }
+        if (!activeUser) {
+          setUser(null)
+          setRole('')
+          return
+        }
 
-    // 2. Solicitudes de servicio
-    const reqRes = await supabase
-      .from('service_requests')
-      .select('id, table_id, type, status, created_at, table:cafe_tables(label)')
-      .order('created_at', { ascending: false })
-      .limit(60)
-    setRequests((reqRes.data || []) as unknown as Request[])
+        // 1. Verificar rol de staff antes de montar el panel
+        const roleRes = await supabase.rpc('get_my_role')
+        const roleStr = extractRoleString(roleRes.data)
 
-    // 3. Pedidos
-    const ordRes = await supabase
-      .from('order_requests')
-      .select('id, table_id, status, notes, source, created_at, acknowledged_at, delivered_at, table:cafe_tables(label), items:order_request_items(id, name_snapshot, price_cop_snapshot, quantity, item_notes)')
-      .order('created_at', { ascending: false })
-      .limit(60)
-    setOrders((ordRes.data || []) as unknown as OrderRequest[])
+        if (roleRes.error || !VALID_STAFF_ROLES.has(roleStr)) {
+          await supabase.auth.signOut().catch(() => {})
+          clearSessionState()
+          const msg = 'Tu cuenta no tiene un perfil de staff autorizado en el establecimiento.'
+          setError(msg)
+          setAuthErrorNotice({ title: 'Usuario no autorizado', message: msg })
+          return
+        }
 
-    // 4. Productos de menú
-    const itemsRes = await supabase
-      .from('menu_items')
-      .select('id, name, name_en, slug, description, description_en, price_cop, category, category_id, available, sort_order, image_url, gallery_urls, tags')
-      .order('sort_order')
-      .order('name')
-    setItems((itemsRes.data || []) as MenuItem[])
+        setRole(roleStr)
+        setUser(activeUser.email || 'Staff')
+        setLoadError('')
 
-    // 5. Categorías
-    const catRes = await supabase
-      .from('menu_categories')
-      .select('id, name, name_en, slug, icon, sort_order, active, created_at')
-      .order('sort_order')
-    setCategories((catRes.data || []) as MenuCategory[])
+        // 2. Consultas en paralelo (evita cascada secuencial de 9 viajes)
+        const [reqRes, ordRes, itemsRes, catRes, promoRes, tblRes, recRes, setRes] =
+          await Promise.all([
+            supabase
+              .from('service_requests')
+              .select('id, table_id, type, status, created_at, table:cafe_tables(label)')
+              .order('created_at', { ascending: false })
+              .limit(60),
+            supabase
+              .from('order_requests')
+              .select(ORDER_SELECT_FIELDS)
+              .order('created_at', { ascending: false })
+              .limit(100),
+            supabase
+              .from('menu_items')
+              .select('id, name, name_en, slug, description, description_en, price_cop, category, category_id, available, sort_order, image_url, gallery_urls, tags')
+              .order('sort_order')
+              .order('name'),
+            supabase
+              .from('menu_categories')
+              .select('id, name, name_en, slug, icon, sort_order, active, created_at')
+              .order('sort_order'),
+            supabase
+              .from('promotions')
+              .select('id, title, title_en, description, description_en, badge_text, image_url, linked_menu_item_id, starts_at, ends_at, active, sort_order')
+              .order('sort_order'),
+            supabase
+              .from('cafe_tables')
+              .select('id, label, public_token, active')
+              .order('label'),
+            supabase
+              .from('recommendations')
+              .select('id, name, rating, comment, table_number, status, created_at')
+              .order('created_at', { ascending: false })
+              .limit(50),
+            supabase.from('site_settings').select('key, value'),
+          ])
 
-    // 6. Promociones
-    const promoRes = await supabase
-      .from('promotions')
-      .select('id, title, title_en, description, description_en, badge_text, image_url, linked_menu_item_id, starts_at, ends_at, active, sort_order')
-      .order('sort_order')
-    setPromotions((promoRes.data || []) as Promotion[])
+        const failedSections: string[] = []
+        if (reqRes.error) failedSections.push('solicitudes')
+        else if (reqRes.data) setRequests(reqRes.data as unknown as Request[])
 
-    // 7. Mesas
-    const tblRes = await supabase
-      .from('cafe_tables')
-      .select('id, label, public_token, active')
-      .order('label')
-    setTables((tblRes.data || []) as CafeTable[])
+        if (ordRes.error) failedSections.push('comandas')
+        else if (ordRes.data) setOrders(ordRes.data as unknown as OrderRequest[])
 
-    // 8. Recomendaciones
-    const recRes = await supabase
-      .from('recommendations')
-      .select('id, name, rating, comment, table_number, status, created_at')
-      .order('created_at', { ascending: false })
-      .limit(50)
-    setRecommendations((recRes.data || []) as RecommendationItem[])
+        if (itemsRes.error) failedSections.push('menú')
+        else if (itemsRes.data) setItems(itemsRes.data as MenuItem[])
 
-    // 9. Site settings
-    const setRes = await supabase.from('site_settings').select('key, value')
-    if (setRes.data) {
-      const map = setRes.data.reduce((acc, row) => ({ ...acc, [row.key]: row.value }), {} as Record<string, string>)
-      setSiteSettingsMap(map)
-      if (map['hero_image_url']) setHeroImageUrl(map['hero_image_url'])
-      if (map['whatsapp_delivery_number']) setWhatsappDeliveryNumber(map['whatsapp_delivery_number'])
-      if (map['site_name']) setSiteName(map['site_name'])
-      if (map['site_icon']) {
-        try {
-          const parsed = JSON.parse(map['site_icon'])
-          if (parsed && typeof parsed === 'object') {
-            setSiteIcon((prev) => ({ ...prev, ...parsed }))
+        if (catRes.error) failedSections.push('categorías')
+        else if (catRes.data) setCategories(catRes.data as MenuCategory[])
+
+        if (promoRes.error) failedSections.push('promociones')
+        else if (promoRes.data) setPromotions(promoRes.data as Promotion[])
+
+        if (tblRes.error) failedSections.push('mesas')
+        else if (tblRes.data) setTables(tblRes.data as CafeTable[])
+
+        if (recRes.error) failedSections.push('opiniones')
+        else if (recRes.data) setRecommendations(recRes.data as RecommendationItem[])
+
+        if (setRes.error) {
+          failedSections.push('ajustes')
+        } else if (setRes.data) {
+          const map = Object.fromEntries(setRes.data.map((row) => [row.key, row.value]))
+          setSiteSettingsMap(map)
+          if (map['hero_image_url']) setHeroImageUrl(map['hero_image_url'])
+          if (map['whatsapp_delivery_number']) setWhatsappDeliveryNumber(map['whatsapp_delivery_number'])
+          if (map['site_name']) setSiteName(map['site_name'])
+          if (map['site_icon']) {
+            try {
+              const parsed = JSON.parse(map['site_icon'])
+              if (parsed && typeof parsed === 'object') {
+                setSiteIcon((prev) => ({ ...prev, ...parsed }))
+              }
+            } catch {}
           }
-        } catch {}
-      }
-      if (map['estimated_wait_time']) setEstimatedWaitTime(map['estimated_wait_time'])
-    }
-  }, [supabase])
+          if (map['estimated_wait_time']) setEstimatedWaitTime(map['estimated_wait_time'])
+          setSettingsLoaded(true)
+          setSettingsVersion((v) => v + 1)
+        }
 
+        if (failedSections.length > 0) {
+          setLoadError(`No se pudieron cargar: ${failedSections.join(', ')}. Pulsa Refrescar para reintentar.`)
+        }
+      } catch {
+        setLoadError('Error de conexión al cargar los datos del panel. Pulsa Refrescar para reintentar.')
+      } finally {
+        inFlightLoadRef.current = null
+      }
+    })()
+
+    inFlightLoadRef.current = run
+    return run
+  }, [supabase, clearSessionState])
+
+  // Carga inicial y suscripción a cambios de autenticación
   useEffect(() => {
     let mounted = true
     void Promise.resolve().then(() => {
       if (mounted) void load()
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (mounted && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED')) {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (!mounted) return
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
         void load()
+      } else if (event === 'SIGNED_OUT') {
+        clearSessionState()
       }
     })
 
-    // Consultas específicas y debounced para no recargar las 9 tablas en cada evento
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [supabase, load, clearSessionState])
+
+  // Canales Realtime activos únicamente cuando hay sesión autorizada
+  useEffect(() => {
+    if (!user) return
+    let mounted = true
+
     const reloadServiceRequests = async () => {
       if (!mounted) return
       const reqRes = await supabase
@@ -366,8 +495,8 @@ export default function StaffPage() {
         .select('id, table_id, type, status, created_at, table:cafe_tables(label)')
         .order('created_at', { ascending: false })
         .limit(60)
-      if (mounted && reqRes.data) {
-        setRequests((reqRes.data || []) as unknown as Request[])
+      if (mounted && !reqRes.error && reqRes.data) {
+        setRequests(reqRes.data as unknown as Request[])
       }
     }
 
@@ -375,16 +504,16 @@ export default function StaffPage() {
       if (!mounted) return
       const ordRes = await supabase
         .from('order_requests')
-        .select('id, table_id, status, notes, source, created_at, acknowledged_at, delivered_at, table:cafe_tables(label), items:order_request_items(id, name_snapshot, price_cop_snapshot, quantity, item_notes)')
+        .select(ORDER_SELECT_FIELDS)
         .order('created_at', { ascending: false })
-        .limit(60)
-      if (mounted && ordRes.data) {
-        setOrders((ordRes.data || []) as unknown as OrderRequest[])
+        .limit(100)
+      if (mounted && !ordRes.error && ordRes.data) {
+        setOrders(ordRes.data as unknown as OrderRequest[])
       }
     }
 
-    let serviceTimer: NodeJS.Timeout | null = null
-    let orderTimer: NodeJS.Timeout | null = null
+    let serviceTimer: ReturnType<typeof setTimeout> | null = null
+    let orderTimer: ReturnType<typeof setTimeout> | null = null
 
     const debouncedReloadServices = () => {
       if (serviceTimer) clearTimeout(serviceTimer)
@@ -400,20 +529,25 @@ export default function StaffPage() {
       }, 350)
     }
 
-    // Realtime para solicitudes (mesero / cuenta)
+    const resolveTableLabel = (tableId?: string) => {
+      if (!tableId) return 'Mesa'
+      const found = tablesRef.current.find((t) => t.id === tableId)
+      return found ? `Mesa ${found.label}` : 'Mesa'
+    }
+
     const serviceChannel = supabase
       .channel('staff-service-requests-channel')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, (payload) => {
         if (!mounted) return
         if (payload.eventType === 'INSERT') {
-          if (soundRef.current) playWaiterChime()
+          if (soundRef.current) void playWaiterChime()
           const newRow = payload.new as { id?: string; type?: 'waiter' | 'bill'; table_id?: string }
           setAlerts((prev) => [
             {
               id: crypto.randomUUID(),
               sourceId: newRow?.id || '',
               type: newRow?.type === 'bill' ? 'bill' : 'waiter',
-              tableLabel: 'Mesa',
+              tableLabel: resolveTableLabel(newRow?.table_id),
               title: newRow?.type === 'bill' ? 'Piden la cuenta' : 'Llaman al mesero',
               subtitle: 'Atención solicitada en mesa',
               createdAt: Date.now(),
@@ -425,29 +559,24 @@ export default function StaffPage() {
       })
       .subscribe((status) => {
         if (!mounted) return
-        if (status === 'SUBSCRIBED') {
-          setRealtimeStatus('connected')
-        } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
-          setRealtimeStatus('disconnected')
-        } else {
-          setRealtimeStatus('connecting')
-        }
+        if (status === 'SUBSCRIBED') setServiceChannelStatus('connected')
+        else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') setServiceChannelStatus('disconnected')
+        else setServiceChannelStatus('connecting')
       })
 
-    // Realtime para pedidos
     const orderChannel = supabase
       .channel('staff-orders-channel')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_requests' }, (payload) => {
         if (!mounted) return
         if (payload.eventType === 'INSERT') {
-          if (soundRef.current) playOrderChime()
-          const newOrder = payload.new as { id?: string; notes?: string }
+          if (soundRef.current) void playOrderChime()
+          const newOrder = payload.new as { id?: string; notes?: string; table_id?: string }
           setAlerts((prev) => [
             {
               id: crypto.randomUUID(),
               sourceId: newOrder?.id || '',
               type: 'order',
-              tableLabel: 'Comanda',
+              tableLabel: resolveTableLabel(newOrder?.table_id),
               title: 'Nueva comanda de pedido',
               subtitle: newOrder?.notes ? `Nota: ${newOrder.notes}` : 'Comanda enviada a cocina',
               createdAt: Date.now(),
@@ -459,39 +588,42 @@ export default function StaffPage() {
       })
       .subscribe((status) => {
         if (!mounted) return
-        if (status === 'SUBSCRIBED') {
-          setRealtimeStatus('connected')
-        } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
-          setRealtimeStatus('disconnected')
-        }
+        if (status === 'SUBSCRIBED') setOrderChannelStatus('connected')
+        else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') setOrderChannelStatus('disconnected')
+        else setOrderChannelStatus('connecting')
       })
 
     return () => {
       mounted = false
       if (serviceTimer) clearTimeout(serviceTimer)
       if (orderTimer) clearTimeout(orderTimer)
-      subscription.unsubscribe()
       void supabase.removeChannel(serviceChannel)
       void supabase.removeChannel(orderChannel)
     }
-  }, [supabase, load])
+  }, [supabase, user])
 
   async function login(e: React.FormEvent) {
     e.preventDefault()
     setError('')
     setAuthErrorNotice(null)
     setIsLoggingIn(true)
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password })
-    setIsLoggingIn(false)
-    if (authError) {
-      const msg = 'Correo o contraseña incorrectos.'
-      setError(msg)
-      setAuthErrorNotice({ title: 'Usuario no identificado', message: msg })
-    } else {
-      if (authData?.user) {
-        setUser(authData.user.email || 'Staff')
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      if (authError) {
+        const msg = 'Correo o contraseña incorrectos.'
+        setError(msg)
+        setAuthErrorNotice({ title: 'Usuario no identificado', message: msg })
+      } else {
+        setEmail('')
+        setPassword('')
+        await load()
       }
-      await load()
+    } catch {
+      const msg = 'Error de conexión al intentar iniciar sesión.'
+      setError(msg)
+      setAuthErrorNotice({ title: 'Error de conexión', message: msg })
+    } finally {
+      setIsLoggingIn(false)
     }
   }
 
@@ -499,39 +631,48 @@ export default function StaffPage() {
     setError('')
     setAuthErrorNotice(null)
     setIsGoogleLoggingIn(true)
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/staff`,
-      },
-    })
-    if (oauthError) {
-      setIsGoogleLoggingIn(false)
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=/staff`,
+        },
+      })
+      if (oauthError) {
+        const notice = {
+          title: 'Error de conexión',
+          message:
+            'No se pudo iniciar sesión con Google. Asegúrate de que el proveedor Google esté activo en Supabase.',
+        }
+        setError(notice.message)
+        setAuthErrorNotice(notice)
+        setIsGoogleLoggingIn(false)
+      }
+    } catch {
       const notice = {
         title: 'Error de conexión',
-        message: 'No se pudo iniciar sesión con Google. Asegúrate de que el proveedor Google esté activo en Supabase.',
+        message: 'No se pudo iniciar sesión con Google en este momento.',
       }
       setError(notice.message)
       setAuthErrorNotice(notice)
+      setIsGoogleLoggingIn(false)
     }
   }
 
   async function logout() {
-    await supabase.auth.signOut()
-    setUser(null)
-    setRole('')
+    try {
+      await supabase.auth.signOut()
+    } finally {
+      clearSessionState()
+    }
   }
 
   if (!user) {
     return (
-      <main className="login-page">
+      <main id="main-content" className="login-page">
         {authErrorNotice && (
           <aside className="staff-alerts-container" style={{ zIndex: 999 }} aria-label="Notificaciones del sistema">
-            <div
-              className="staff-toast-item toast-type-error"
-              role="alert"
-              aria-live="assertive"
-            >
+            <div className="staff-toast-item toast-type-error" role="alert" aria-live="assertive">
               <div className="toast-icon">⚠️</div>
               <div className="toast-content">
                 <strong className="toast-title">{authErrorNotice.title}</strong>
@@ -565,7 +706,7 @@ export default function StaffPage() {
               <h2>Bienvenido de nuevo</h2>
             </div>
 
-            {error && <div className="alert alert-error">{error}</div>}
+            {error && <div className="alert alert-error" role="alert">{error}</div>}
 
             <button
               type="button"
@@ -573,7 +714,7 @@ export default function StaffPage() {
               onClick={loginWithGoogle}
               disabled={isGoogleLoggingIn || isLoggingIn}
             >
-              <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20">
+              <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -605,6 +746,7 @@ export default function StaffPage() {
                   id="staff-email"
                   type="email"
                   required
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="barista@yarumocoffee.com"
@@ -617,6 +759,7 @@ export default function StaffPage() {
                   id="staff-password"
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -646,7 +789,7 @@ export default function StaffPage() {
 
   return (
     <div className="staff">
-      <StaffAlerts alerts={alerts} onAlertClick={() => setTab('activity')} onDismiss={(id) => setAlerts((prev) => prev.filter((a) => a.id !== id))} />
+      <StaffAlerts alerts={alerts} onAlertClick={handleAlertClick} onDismiss={handleDismissAlert} />
 
       <header className="staff-head">
         <div className="staff-brand-identity">
@@ -662,21 +805,21 @@ export default function StaffPage() {
             <div className="staff-brand-badges">
               <span className="staff-role-badge">
                 <span className="role-dot" />
-                {typeof role === 'string' && role ? role.toUpperCase() : 'STAFF'}
+                {role ? role.toUpperCase() : 'STAFF'}
               </span>
-              <span className="staff-city-badge">Armenia · Quindío</span>
+              <span className="staff-city-badge">
+                {siteSettingsMap['business_city_region'] || 'Armenia · Quindío'}
+              </span>
             </div>
             <h1 className="staff-brand-title">{siteName}</h1>
           </div>
         </div>
 
         <div className="staff-header-actions">
-          {user && (
-            <div className="staff-user-chip" title={`Sesión activa: ${user}`}>
-              <small>Usuario</small>
-              <strong>{user.split('@')[0]}</strong>
-            </div>
-          )}
+          <div className="staff-user-chip" title={`Sesión activa: ${user}`}>
+            <small>Usuario</small>
+            <strong>{user.split('@')[0]}</strong>
+          </div>
 
           <div
             className="staff-connection-badge"
@@ -715,8 +858,11 @@ export default function StaffPage() {
             className="staff-header-btn btn-refresh-data"
             onClick={async () => {
               setIsManualRefreshing(true)
-              await load()
-              setIsManualRefreshing(false)
+              try {
+                await load()
+              } finally {
+                setIsManualRefreshing(false)
+              }
             }}
             disabled={isManualRefreshing}
             title="Recargar todos los datos manualmente"
@@ -786,7 +932,12 @@ export default function StaffPage() {
         </nav>
       </div>
 
-      <main className="staff-main">
+      <main id="main-content" className="staff-main">
+        {loadError && (
+          <div className="admin-error" role="alert" style={{ marginBottom: 14 }}>
+            {loadError}
+          </div>
+        )}
         {tab === 'activity' && (
           <ActivityTab
             orders={orders}
@@ -798,7 +949,13 @@ export default function StaffPage() {
           />
         )}
         {tab === 'menu' && (
-          <MenuTab items={items} categories={categories} siteName={siteName} siteLogo={siteIcon['512'] || siteIcon['180']} onRefresh={load} />
+          <MenuTab
+            items={items}
+            categories={categories}
+            siteName={siteName}
+            siteLogo={siteIcon['512'] || siteIcon['180']}
+            onRefresh={load}
+          />
         )}
         {tab === 'categories' && (
           <CategoriesTab categories={categories} onRefresh={load} />
@@ -813,15 +970,20 @@ export default function StaffPage() {
           <RecommendationsTab recommendations={recommendations} onRefresh={load} />
         )}
         {tab === 'settings' && (
-          <SettingsTab
-            heroImageUrl={heroImageUrl}
-            whatsappDeliveryNumber={whatsappDeliveryNumber}
-            initialSiteName={siteName}
-            initialSiteIcon={JSON.stringify(siteIcon)}
-            initialEstimatedWaitTime={estimatedWaitTime}
-            initialSettings={siteSettingsMap}
-            onRefresh={load}
-          />
+          settingsLoaded ? (
+            <SettingsTab
+              key={`settings-v${settingsVersion}`}
+              heroImageUrl={heroImageUrl}
+              whatsappDeliveryNumber={whatsappDeliveryNumber}
+              initialSiteName={siteName}
+              initialSiteIcon={JSON.stringify(siteIcon)}
+              initialEstimatedWaitTime={estimatedWaitTime}
+              initialSettings={siteSettingsMap}
+              onRefresh={load}
+            />
+          ) : (
+            <div className="tab-loading-skeleton">Cargando configuración del sitio...</div>
+          )
         )}
         {tab === 'help' && (
           <HelpTab />

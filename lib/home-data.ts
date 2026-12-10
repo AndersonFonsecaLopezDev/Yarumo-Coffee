@@ -1,8 +1,17 @@
+import { cache } from 'react'
 import { createPublicClient } from '@/lib/supabase/public'
-import { SITE_URL, GOOGLE_REVIEWS_URL } from '@/lib/site-url'
+import { SITE_URL } from '@/lib/site-url'
 import { SITE_CONFIG } from '@/lib/site-config'
-import type { MenuItem, MenuCategory, MenuItemOptionGroup, MenuItemOptionChoice } from '@/lib/types'
-import type { Promotion } from '@/components/PromotionsSection'
+import { isSafeHttpUrl } from '@/lib/validation'
+import type {
+  MenuItem,
+  MenuCategory,
+  MenuItemOptionGroup,
+  MenuItemOptionChoice,
+  Promotion,
+} from '@/lib/types'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const cafeJsonLd = {
   '@context': 'https://schema.org',
@@ -60,16 +69,24 @@ export const DEFAULT_SITE_ICONS: SiteIcons = {
   '32': '/icon-32.png',
 }
 
+function safeIconValue(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback
+  const trimmed = value.trim()
+  if (!trimmed) return fallback
+  return isSafeHttpUrl(trimmed, true) ? trimmed : fallback
+}
+
 export function parseSiteIcon(raw?: string | null): SiteIcons {
   if (!raw) return DEFAULT_SITE_ICONS
   try {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>
       return {
-        '512': parsed['512'] || DEFAULT_SITE_ICONS['512'],
-        '192': parsed['192'] || DEFAULT_SITE_ICONS['192'],
-        '180': parsed['180'] || DEFAULT_SITE_ICONS['180'],
-        '32': parsed['32'] || DEFAULT_SITE_ICONS['32'],
+        '512': safeIconValue(record['512'], DEFAULT_SITE_ICONS['512']),
+        '192': safeIconValue(record['192'], DEFAULT_SITE_ICONS['192']),
+        '180': safeIconValue(record['180'], DEFAULT_SITE_ICONS['180']),
+        '32': safeIconValue(record['32'], DEFAULT_SITE_ICONS['32']),
       }
     }
   } catch {}
@@ -105,7 +122,8 @@ export function buildSiteBranding(map: Record<string, string> = {}): SiteBrandin
   const siteName = (map['site_name'] || SITE_CONFIG.name || 'Yarumo Coffee').trim()
   const siteIcon = parseSiteIcon(map['site_icon'])
   const estimatedWaitTime = map['estimated_wait_time'] || '15–20 min'
-  const heroImageUrl = map['hero_image_url'] || '/yarumo-cover-cafe.webp'
+  const rawHero = (map['hero_image_url'] || '').trim()
+  const heroImageUrl = rawHero && isSafeHttpUrl(rawHero, true) ? rawHero : '/yarumo-cover-cafe.webp'
   const whatsappDeliveryNumber = map['whatsapp_delivery_number'] || SITE_CONFIG.phone.whatsapp || '573192208938'
 
   const business_slogan_es = map['business_slogan_es'] || SITE_CONFIG.slogan.es
@@ -117,9 +135,9 @@ export function buildSiteBranding(map: Record<string, string> = {}): SiteBrandin
   const business_address_city = map['business_address_city'] || SITE_CONFIG.address.cityRegionFormatted
   const business_schedule_weekdays = map['business_schedule_weekdays'] || SITE_CONFIG.schedule.weekdays.text
   const business_schedule_sunday = map['business_schedule_sunday'] || SITE_CONFIG.schedule.sunday.text
-  const instagram_url = map['instagram_url'] || SITE_CONFIG.social.instagram
-  const google_maps_url = map['google_maps_url'] || SITE_CONFIG.social.googleMaps
-  const google_reviews_url = map['google_reviews_url'] || GOOGLE_REVIEWS_URL
+  const instagram_url = isSafeHttpUrl(map['instagram_url']) && map['instagram_url'] ? map['instagram_url'] : SITE_CONFIG.social.instagram
+  const google_maps_url = isSafeHttpUrl(map['google_maps_url']) && map['google_maps_url'] ? map['google_maps_url'] : SITE_CONFIG.social.googleMaps
+  const google_reviews_url = isSafeHttpUrl(map['google_reviews_url']) && map['google_reviews_url'] ? map['google_reviews_url'] : SITE_CONFIG.social.googleReviews
   const brand_primary_color = map['brand_primary_color'] || SITE_CONFIG.colors.primary
   const brand_accent_color = map['brand_accent_color'] || SITE_CONFIG.colors.accent
   const legal_company_name = map['legal_company_name'] || siteName || SITE_CONFIG.legal.companyName
@@ -152,6 +170,15 @@ export function buildSiteBranding(map: Record<string, string> = {}): SiteBrandin
   }
 }
 
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
+
 export function getCafeJsonLd(siteNameOrBranding?: string | Partial<SiteBranding>) {
   if (typeof siteNameOrBranding === 'string' || !siteNameOrBranding) {
     return {
@@ -159,13 +186,29 @@ export function getCafeJsonLd(siteNameOrBranding?: string | Partial<SiteBranding
       name: siteNameOrBranding || SITE_CONFIG.name,
     }
   }
+
+  const rawCity = siteNameOrBranding.business_address_city || SITE_CONFIG.address.city
+  const [locality, regionFromCity] = rawCity.split(',').map((s) => s.trim())
+  const heroImg = siteNameOrBranding.heroImageUrl
+    ? siteNameOrBranding.heroImageUrl.startsWith('/')
+      ? `${SITE_URL}${siteNameOrBranding.heroImageUrl}`
+      : siteNameOrBranding.heroImageUrl
+    : cafeJsonLd.image
+
+  const telephone = siteNameOrBranding.whatsappDeliveryNumber
+    ? `+${siteNameOrBranding.whatsappDeliveryNumber.replace(/\D/g, '')}`
+    : cafeJsonLd.telephone
+
   return {
     ...cafeJsonLd,
     name: siteNameOrBranding.siteName || SITE_CONFIG.name,
+    image: heroImg,
+    telephone,
     address: {
       ...cafeJsonLd.address,
       streetAddress: siteNameOrBranding.business_address_street || SITE_CONFIG.address.street,
-      addressLocality: siteNameOrBranding.business_address_city || SITE_CONFIG.address.city,
+      addressLocality: locality || SITE_CONFIG.address.city,
+      addressRegion: regionFromCity || SITE_CONFIG.address.region,
     },
     sameAs: [
       siteNameOrBranding.instagram_url || SITE_CONFIG.social.instagram,
@@ -174,19 +217,48 @@ export function getCafeJsonLd(siteNameOrBranding?: string | Partial<SiteBranding
   }
 }
 
-export async function getSiteBranding(): Promise<SiteBranding> {
-  try {
-    const supabase = createPublicClient()
-    const { data } = await supabase.from('site_settings').select('key, value')
-    const map = (data || []).reduce(
-      (acc, row) => ({ ...acc, [row.key]: row.value }),
-      {} as Record<string, string>,
-    )
-    return buildSiteBranding(map)
-  } catch {
-    return buildSiteBranding({})
+export function getProductJsonLd(product: MenuItem, branding: SiteBranding) {
+  const imageUrl = product.image_url
+    ? product.image_url.startsWith('/')
+      ? `${SITE_URL}${product.image_url}`
+      : product.image_url
+    : `${SITE_URL}/yarumo-cover-cafe-og.webp`
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: product.description || branding.business_description_es,
+    image: imageUrl,
+    brand: {
+      '@type': 'Brand',
+      name: branding.siteName,
+    },
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'COP',
+      price: product.price_cop,
+      availability: 'https://schema.org/InStock',
+      url: `${SITE_URL}/producto/${product.id}`,
+    },
   }
 }
+
+export const getSiteBranding = cache(async (): Promise<SiteBranding> => {
+  try {
+    const supabase = createPublicClient()
+    const { data, error } = await supabase.from('site_settings').select('key,value')
+    if (error) {
+      console.error('Error al consultar site_settings:', error.message)
+      return buildSiteBranding({})
+    }
+    const map = Object.fromEntries((data || []).map((row) => [row.key, row.value]))
+    return buildSiteBranding(map)
+  } catch (err) {
+    console.error('Excepción al consultar site_settings:', err)
+    return buildSiteBranding({})
+  }
+})
 
 export type HomeInitialData = SiteBranding & {
   menu: MenuItem[]
@@ -194,10 +266,10 @@ export type HomeInitialData = SiteBranding & {
   promotions: Promotion[]
 }
 
-export async function getInitialData(): Promise<HomeInitialData> {
+export const getInitialData = cache(async (): Promise<HomeInitialData> => {
   const supabase = createPublicClient()
 
-  const [menuRes, catRes, promoRes, settingsRes, optionsRes] = await Promise.all([
+  const [menuRes, catRes, promoRes, branding, optionsRes] = await Promise.all([
     supabase
       .from('menu_items')
       .select('id,name,name_en,slug,description,description_en,price_cop,category,category_id,sort_order,image_url,gallery_urls,tags')
@@ -214,9 +286,7 @@ export async function getInitialData(): Promise<HomeInitialData> {
       .select('id,title,title_en,description,description_en,badge_text,image_url,linked_menu_item_id,sort_order,starts_at,ends_at')
       .eq('active', true)
       .order('sort_order'),
-    supabase
-      .from('site_settings')
-      .select('key,value'),
+    getSiteBranding(),
     supabase
       .from('menu_item_option_groups')
       .select('id,menu_item_id,name,kind,required,sort_order,active,choices:menu_item_option_choices(id,group_id,label,price_delta_cop,sort_order,active)')
@@ -224,12 +294,16 @@ export async function getInitialData(): Promise<HomeInitialData> {
       .order('sort_order'),
   ])
 
-  const settingsMap = (settingsRes.data || []).reduce(
-    (acc, row) => ({ ...acc, [row.key]: row.value }),
-    {} as Record<string, string>,
-  )
+  const isPlaceholder =
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
 
-  const branding = buildSiteBranding(settingsMap)
+  // En entornos reales con Supabase configurado, lanzar error en fallo crítico evita que ISR cachee una carta vacía
+  if (!isPlaceholder && (menuRes.error || catRes.error)) {
+    throw new Error(
+      `Failed to fetch catalog data: ${menuRes.error?.message || catRes.error?.message}`,
+    )
+  }
 
   const optionsMap = new Map<string, MenuItemOptionGroup[]>()
   if (Array.isArray(optionsRes?.data)) {
@@ -245,30 +319,42 @@ export async function getInitialData(): Promise<HomeInitialData> {
     }
   }
 
-  const menuWithdrawn = ((menuRes.data || []) as MenuItem[]).map((item) => ({
+  const menuWithOptions = ((menuRes.data || []) as MenuItem[]).map((item) => ({
     ...item,
     option_groups: optionsMap.get(item.id) || [],
   }))
 
   return {
-    menu: menuWithdrawn,
+    menu: menuWithOptions,
     categories: (catRes.data || []) as MenuCategory[],
     promotions: (promoRes.data || []) as Promotion[],
     ...branding,
   }
-}
+})
 
-export async function getProductById(id: string): Promise<MenuItem | null> {
+export const getProductById = cache(async (id: string): Promise<MenuItem | null> => {
+  if (!UUID_RE.test(id)) {
+    return null
+  }
+
   const supabase = createPublicClient()
   const { data: item, error } = await supabase
     .from('menu_items')
     .select('id,name,name_en,slug,description,description_en,price_cop,category,category_id,sort_order,image_url,gallery_urls,tags,available')
     .eq('id', id)
-    .single()
+    .maybeSingle()
 
-  if (error || !item || !item.available) {
+  if (error) {
+    const isPlaceholder =
+      !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
+    if (isPlaceholder) return null
+    throw new Error(`Failed to fetch product ${id}: ${error.message}`)
+  }
+
+  if (!item || !item.available) {
     return null
   }
 
   return item as MenuItem
-}
+})

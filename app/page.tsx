@@ -1,12 +1,19 @@
+import type { Metadata } from 'next'
 import Header from '@/components/Header'
 import HeroSection from '@/components/HeroSection'
 import HomeClientSection from '@/components/HomeClientSection'
 import VisitStrip from '@/components/VisitStrip'
 import Footer from '@/components/Footer'
-import { getInitialData, getCafeJsonLd } from '@/lib/home-data'
+import { getInitialData, getCafeJsonLd, serializeJsonLd } from '@/lib/home-data'
 
 // Revalidación estática ISR cada 120 segundos
 export const revalidate = 120
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/',
+  },
+}
 
 export default async function Home() {
   const initialData = await getInitialData()
@@ -25,7 +32,7 @@ export default async function Home() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(getCafeJsonLd(initialData)) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(getCafeJsonLd(initialData)) }}
       />
       <Header
         siteName={siteName}

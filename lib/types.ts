@@ -1,3 +1,22 @@
+export type PaymentMethod = 'cash' | 'transfer' | 'card'
+
+export type DailySalesBucket = {
+  total_cop: number
+  count: number
+}
+
+export type DailySalesSummary = {
+  date: string
+  total_cop: number
+  orders_count: number
+  by_method: {
+    cash: DailySalesBucket
+    transfer: DailySalesBucket
+    card: DailySalesBucket
+    unset: DailySalesBucket
+  }
+}
+
 export type MenuItemOptionChoice = {
   id: string
   group_id: string
@@ -28,6 +47,7 @@ export type MenuItem = {
   price_cop: number
   category: string
   category_id?: string | null
+  available?: boolean
   sort_order: number
   image_url?: string | null
   gallery_urls?: string[]
@@ -80,9 +100,11 @@ export type TableOrder = {
   id: string
   status: 'pending' | 'acknowledged' | 'preparing' | 'delivered' | 'cancelled'
   notes: string
-  source: string
+  source: 'customer' | 'staff' | string
   created_at: string
   acknowledged_at: string | null
   delivered_at: string | null
+  payment_method?: PaymentMethod | null
+  paid_at?: string | null
   items: TableOrderItem[]
 }

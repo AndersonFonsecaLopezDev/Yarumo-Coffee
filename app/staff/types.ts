@@ -1,19 +1,24 @@
+import type {
+  MenuItem as BaseMenuItem,
+  MenuCategory as BaseMenuCategory,
+  Promotion as BasePromotion,
+  TableOrderItem,
+  PaymentMethod,
+  DailySalesSummary,
+} from '@/lib/types'
+
+export type { PaymentMethod, DailySalesSummary }
+
 export type Request = {
   id: string
   table_id: string
   type: 'waiter' | 'bill'
-  status: string
+  status: 'pending' | 'acknowledged' | 'done' | 'cancelled' | string
   created_at: string
   table: { label: string } | null
 }
 
-export type OrderRequestItem = {
-  id: string
-  name_snapshot: string
-  price_cop_snapshot: number
-  quantity: number
-  item_notes: string
-}
+export type OrderRequestItem = TableOrderItem
 
 export type OrderRequest = {
   id: string
@@ -21,6 +26,8 @@ export type OrderRequest = {
   status: 'pending' | 'acknowledged' | 'preparing' | 'delivered' | 'cancelled'
   notes: string
   source?: 'customer' | 'staff'
+  payment_method?: PaymentMethod | null
+  paid_at?: string | null
   created_at: string
   acknowledged_at: string | null
   delivered_at: string | null
@@ -28,30 +35,15 @@ export type OrderRequest = {
   items: OrderRequestItem[]
 }
 
-export type MenuCategory = {
-  id: string
-  name: string
-  name_en?: string | null
+export type MenuCategory = Omit<BaseMenuCategory, 'slug'> & {
   slug?: string
-  icon: string
-  sort_order: number
   active: boolean
   created_at?: string
 }
 
-export type Promotion = {
-  id: string
-  title: string
-  title_en?: string | null
-  description: string
-  description_en?: string | null
-  badge_text: string | null
-  image_url: string | null
-  linked_menu_item_id: string | null
+export type Promotion = Omit<BasePromotion, 'starts_at'> & {
   starts_at: string
-  ends_at: string | null
   active: boolean
-  sort_order: number
 }
 
 export type CafeTable = {
@@ -71,21 +63,12 @@ export type RecommendationItem = {
   created_at: string
 }
 
-export type MenuItem = {
-  id: string
-  name: string
-  name_en?: string | null
+export type MenuItem = Omit<BaseMenuItem, 'slug' | 'description' | 'available' | 'image_url' | 'gallery_urls'> & {
   slug: string
   description: string
-  description_en?: string | null
-  price_cop: number
-  category: string
-  category_id?: string | null
   available: boolean
-  sort_order: number
   image_url: string | null
   gallery_urls: string[]
-  tags?: string[]
 }
 
 export type MenuForm = {

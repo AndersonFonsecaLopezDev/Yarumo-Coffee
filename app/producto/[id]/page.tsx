@@ -5,7 +5,13 @@ import HeroSection from '@/components/HeroSection'
 import HomeClientSection from '@/components/HomeClientSection'
 import VisitStrip from '@/components/VisitStrip'
 import Footer from '@/components/Footer'
-import { getInitialData, getProductById, getSiteBranding, getCafeJsonLd } from '@/lib/home-data'
+import {
+  getInitialData,
+  getProductById,
+  getSiteBranding,
+  getProductJsonLd,
+  serializeJsonLd,
+} from '@/lib/home-data'
 import { SITE_URL } from '@/lib/site-url'
 
 export const revalidate = 120
@@ -75,13 +81,22 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const initialData = await getInitialData()
-  const { menu, categories, promotions, heroImageUrl, whatsappDeliveryNumber, siteName, siteIcon, estimatedWaitTime } = initialData
+  const {
+    menu,
+    categories,
+    promotions,
+    heroImageUrl,
+    whatsappDeliveryNumber,
+    siteName,
+    siteIcon,
+    estimatedWaitTime,
+  } = initialData
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(getCafeJsonLd(initialData)) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(getProductJsonLd(product, initialData)) }}
       />
       <Header
         siteName={siteName}

@@ -9,7 +9,19 @@
  */
 export const CANONICAL_SITE_URL = 'https://yarumo-coffee.vercel.app'
 
-export const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || CANONICAL_SITE_URL
+function resolveSiteUrl(raw?: string): string {
+  const candidate = raw?.trim().replace(/\/+$/, '')
+  if (!candidate) return CANONICAL_SITE_URL
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
+    }
+  } catch {}
+  return CANONICAL_SITE_URL
+}
+
+export const SITE_URL = resolveSiteUrl(process.env.NEXT_PUBLIC_APP_URL)
 
 /**
  * Enlace directo al panel de reseñas de Google con el ID de lugar (CID).
@@ -17,4 +29,3 @@ export const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || CANONICAL_SITE_URL
  */
 export const GOOGLE_REVIEWS_URL =
   'https://www.google.com/search?q=Yarumo+Coffee+Armenia#lrd=0x8e38f50004b02e57:0x9b259ac75da27a11,3,,,,'
-
