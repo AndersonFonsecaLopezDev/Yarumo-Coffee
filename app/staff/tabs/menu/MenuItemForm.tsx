@@ -72,7 +72,7 @@ export default function MenuItemForm({
         />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+      <div className="menu-form-price-row">
         <div>
           <label htmlFor="menu-price" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
             Precio COP
@@ -113,7 +113,7 @@ export default function MenuItemForm({
             ))}
           </select>
         </div>
-        <div>
+        <div className="menu-form-sort-field">
           <label htmlFor="menu-sort" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
             Orden
           </label>

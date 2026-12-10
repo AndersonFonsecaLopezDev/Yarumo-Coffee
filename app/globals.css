@@ -423,11 +423,12 @@ h1 em, h2 em, h3 em {
   border-color: var(--lime);
 }
 
-.theme-toggle-btn {
+.theme-toggle-btn,
+.instagram-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   font-family: inherit;
   font-weight: 700;
   font-size: var(--text-xs);
@@ -442,15 +443,20 @@ h1 em, h2 em, h3 em {
   line-height: 1;
 }
 
-.theme-toggle-btn svg {
+.theme-toggle-btn svg,
+.instagram-link svg {
   display: inline-block;
   flex-shrink: 0;
   width: 15px;
   height: 15px;
+}
+
+.theme-toggle-btn svg {
   transition: transform var(--transition-fast);
 }
 
-.theme-toggle-btn:hover {
+.theme-toggle-btn:hover,
+.instagram-link:hover {
   background: var(--ink);
   color: var(--cream);
   transform: translateY(-1px);
@@ -460,32 +466,7 @@ h1 em, h2 em, h3 em {
   transform: rotate(20deg);
 }
 
-:root[data-theme="dark"] .theme-toggle-btn:hover {
-  background: var(--lime);
-  color: var(--ink);
-  border-color: var(--lime);
-}
-
-.instagram-link {
-  display: inline-flex;
-  align-items: center;
-  font-weight: 700;
-  font-size: var(--text-xs);
-  padding: 7px 14px;
-  border-radius: var(--radius-full);
-  border: 1.5px solid var(--text);
-  color: var(--text);
-  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
-  white-space: nowrap;
-  line-height: 1;
-}
-
-.instagram-link:hover {
-  background: var(--ink);
-  color: var(--cream);
-  transform: translateY(-1px);
-}
-
+:root[data-theme="dark"] .theme-toggle-btn:hover,
 :root[data-theme="dark"] .instagram-link:hover {
   background: var(--lime);
   color: var(--ink);

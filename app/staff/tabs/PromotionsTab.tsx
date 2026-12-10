@@ -182,7 +182,7 @@ export default function PromotionsTab({
 
       <div className="staff-two-column-layout">
         {/* Formulario */}
-        <form onSubmit={savePromotion} className="card menu-form-sticky" style={{ padding: 22, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12, alignSelf: 'start' }}>
+        <form onSubmit={savePromotion} className="card menu-form-sticky promo-form" style={{ padding: 22, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12, alignSelf: 'start' }}>
           <h3>{editingPromotion ? 'Editar Promoción' : 'Nueva Promoción'}</h3>
 
           <div>
@@ -241,28 +241,28 @@ export default function PromotionsTab({
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div>
+          <div className="promo-dates-stack">
+            <div className="promo-date-field">
               <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Fecha de Inicio</label>
               <input
                 type="datetime-local"
                 value={form.starts_at}
                 onChange={(e) => setForm({ ...form, starts_at: e.target.value })}
-                className="input"
+                className="input promo-date-input"
               />
             </div>
-            <div>
+            <div className="promo-date-field">
               <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Fecha de Fin (Opcional)</label>
               <input
                 type="datetime-local"
                 value={form.ends_at}
                 onChange={(e) => setForm({ ...form, ends_at: e.target.value })}
-                className="input"
+                className="input promo-date-input"
               />
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="promo-linked-row">
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Producto Vinculado</label>
               <select
@@ -305,6 +305,7 @@ export default function PromotionsTab({
               <input
                 type="file"
                 accept="image/*"
+                className="promo-file-input"
                 onChange={(e) => setImageFile(e.target.files?.[0] || null)}
               />
               {form.linked_menu_item_id && (() => {
