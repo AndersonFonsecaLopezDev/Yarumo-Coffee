@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useI18n } from '@/lib/i18n'
 
@@ -20,7 +20,44 @@ export default function TableServiceSection({
   const [table, setTable] = useState<{ id: string; label: string } | null>(null)
   const [mesaToken, setMesaToken] = useState<string | null>(null)
   const [tableChecked, setTableChecked] = useState(false)
+  const [networkError, setNetworkError] = useState(false)
   const [loadingAction, setLoadingAction] = useState<'waiter' | 'bill' | null>(null)
+
+  const onTableResolvedRef = useRef(onTableResolved)
+  const onToastNoticeRef = useRef(onToastNotice)
+  const tRef = useRef(t)
+
+  useEffect(() => {
+    onTableResolvedRef.current = onTableResolved
+    onToastNoticeRef.current = onToastNotice
+    tRef.current = t
+  }, [onTableResolved, onToastNotice, t])
+
+  const verifyTableToken = useCallback(async (token: string, isActive: () => boolean) => {
+    setNetworkError(false)
+    try {
+      const { data, error } = await supabase.rpc('get_table_by_token', { token })
+      if (!isActive()) return
+      if (error) {
+        setNetworkError(true)
+        setTable(null)
+        onTableResolvedRef.current?.(null, token)
+      } else if (data && data[0]) {
+        const resolvedTable = data[0] as { id: string; label: string }
+        setTable(resolvedTable)
+        onTableResolvedRef.current?.(resolvedTable, token)
+      } else {
+        setTable(null)
+        onTableResolvedRef.current?.(null, token)
+        onToastNoticeRef.current?.(tRef.current('toast_qr_expired'))
+      }
+      setTableChecked(true)
+    } catch {
+      if (!isActive()) return
+      setNetworkError(true)
+      setTableChecked(true)
+    }
+  }, [supabase])
 
   useEffect(() => {
     let active = true
@@ -32,62 +69,47 @@ export default function TableServiceSection({
 
       if (!token) {
         setTableChecked(true)
-        onTableResolved?.(null, null)
+        onTableResolvedRef.current?.(null, null)
         return
       }
 
       setMesaToken(token)
-
-      async function checkToken() {
-        try {
-          const { data, error } = await supabase.rpc('get_table_by_token', { token })
-          if (!active) return
-          if (data && data[0]) {
-            const resolvedTable = data[0] as { id: string; label: string }
-            setTable(resolvedTable)
-            onTableResolved?.(resolvedTable, token)
-          } else {
-            setTable(null)
-            onTableResolved?.(null, token)
-            if (error || !data || data.length === 0) {
-              onToastNotice?.(t('toast_qr_expired'))
-            }
-          }
-          setTableChecked(true)
-        } catch {
-          if (!active) return
-          setTableChecked(true)
-        }
-      }
-
-      void checkToken()
+      void verifyTableToken(token, () => active)
     })
 
     return () => {
       active = false
     }
-  }, [supabase, onTableResolved, onToastNotice, t])
+  }, [verifyTableToken])
 
   async function handleServiceRequest(type: 'waiter' | 'bill') {
     if (!table || !mesaToken) {
-      onToastNotice?.(t('toast_scan_qr_prompt'))
+      onToastNoticeRef.current?.(t('toast_scan_qr_prompt'))
       return
     }
 
     setLoadingAction(type)
-    const { error } = await supabase.from('service_requests').insert({
-      table_id: table.id,
-      table_token: mesaToken,
-      type,
-    })
-    setLoadingAction(null)
+    try {
+      const { error } = await supabase.from('service_requests').insert({
+        table_id: table.id,
+        table_token: mesaToken,
+        type,
+      })
 
-    if (error) {
-      onToastNotice?.(t('toast_service_error'))
-    } else if (type === 'waiter') {
-      onToastNotice?.(t('toast_waiter_sent'))
-    } else {
-      onToastNotice?.(t('toast_bill_sent'))
+      if (error) {
+        const isCooldown = error.code === '42501'
+        onToastNoticeRef.current?.(
+          isCooldown ? t('cart_err_wait_seconds') : t('toast_service_error'),
+        )
+      } else if (type === 'waiter') {
+        onToastNoticeRef.current?.(t('toast_waiter_sent'))
+      } else {
+        onToastNoticeRef.current?.(t('toast_bill_sent'))
+      }
+    } catch {
+      onToastNoticeRef.current?.(t('toast_service_error'))
+    } finally {
+      setLoadingAction(null)
     }
   }
 
@@ -103,6 +125,35 @@ export default function TableServiceSection({
           <div className="service-actions">
             <div className="sk-btn skeleton-pulse" />
             <div className="sk-btn skeleton-pulse" />
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  if (mesaToken && !table && networkError) {
+    return (
+      <section className="service" id="servicio-mesa" aria-label={t('service_notice_aria')}>
+        <div className="service-card" style={{ borderLeft: '4px solid var(--amber, #f59e0b)' }}>
+          <div className="service-info">
+            <span className="eyebrow" style={{ color: 'var(--amber, #f59e0b)' }}>
+              {t('service_notice_aria')}
+            </span>
+            <h2>{t('cart_err_connection')}</h2>
+            <p>{t('toast_service_error')}</p>
+          </div>
+          <div className="service-actions">
+            <button
+              type="button"
+              className="service-btn primary"
+              onClick={() => {
+                setTableChecked(false)
+                void verifyTableToken(mesaToken, () => true)
+              }}
+            >
+              <span>↻</span>
+              <span>Reintentar</span>
+            </button>
           </div>
         </div>
       </section>
