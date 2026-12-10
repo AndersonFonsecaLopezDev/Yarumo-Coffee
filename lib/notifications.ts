@@ -3,20 +3,20 @@
 
 let audioCtx: AudioContext | null = null
 
-function getAudioContext(): AudioContext | null {
+async function getReadyAudioContext(): Promise<AudioContext | null> {
   if (typeof window === 'undefined') return null
   try {
     const AudioContextClass =
       window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioContextClass) return null
-    if (!audioCtx) {
+    if (!audioCtx || audioCtx.state === 'closed') {
       audioCtx = new AudioContextClass()
     }
     if (audioCtx.state === 'suspended') {
-      void audioCtx.resume()
+      await audioCtx.resume()
     }
-    return audioCtx
+    return audioCtx.state === 'running' ? audioCtx : null
   } catch {
     return null
   }
@@ -25,9 +25,9 @@ function getAudioContext(): AudioContext | null {
 /**
  * Campanada armónica de dos tonos (D5 -> A5) para nuevo pedido registrado
  */
-export function playOrderChime() {
+export async function playOrderChime(): Promise<void> {
   try {
-    const ctx = getAudioContext()
+    const ctx = await getReadyAudioContext()
     if (!ctx) return
     const now = ctx.currentTime
 
@@ -69,9 +69,9 @@ export function playOrderChime() {
 /**
  * Ding nítido y brillante (E5) para llamado de mesero o cuenta
  */
-export function playWaiterChime() {
+export async function playWaiterChime(): Promise<void> {
   try {
-    const ctx = getAudioContext()
+    const ctx = await getReadyAudioContext()
     if (!ctx) return
     const now = ctx.currentTime
 

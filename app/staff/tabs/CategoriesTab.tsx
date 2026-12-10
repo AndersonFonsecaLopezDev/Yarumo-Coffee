@@ -20,17 +20,17 @@ const blankCategoryForm: CategoryForm = {
   active: true,
 }
 
-export default function CategoriesTab({
-  categories,
-  onRefresh,
-}: CategoriesTabProps) {
+export default function CategoriesTab({ categories, onRefresh }: CategoriesTabProps) {
   const [supabase] = useState(() => createClient())
   const [editingCategory, setEditingCategory] = useState<MenuCategory | null>(null)
   const [form, setForm] = useState<CategoryForm>(blankCategoryForm)
   const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const { confirm, ConfirmDialog } = useConfirm()
 
   function editCategory(cat: MenuCategory) {
+    setError('')
     setEditingCategory(cat)
     setForm({
       name: cat.name,
@@ -56,38 +56,43 @@ export default function CategoriesTab({
     setError('')
     setSaving(true)
 
-    const rawSlug = form.slug.trim() || form.name.trim()
-    const slug = rawSlug
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '')
+    try {
+      const rawSlug = form.slug.trim() || form.name.trim()
+      const generatedSlug = rawSlug
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '')
 
-    const payload = {
-      name: form.name.trim(),
-      name_en: form.name_en?.trim() || null,
-      slug,
-      icon: form.icon.trim() || '☕',
-      sort_order: Number(form.sort_order) || 0,
-      active: form.active,
+      const slug = generatedSlug || `cat-${crypto.randomUUID().slice(0, 8)}`
+
+      const payload = {
+        name: form.name.trim(),
+        name_en: form.name_en?.trim() || null,
+        slug,
+        icon: form.icon.trim() || '☕',
+        sort_order: Number(form.sort_order) || 0,
+        active: form.active,
+      }
+
+      const res = editingCategory
+        ? await supabase.from('menu_categories').update(payload).eq('id', editingCategory.id)
+        : await supabase.from('menu_categories').insert(payload)
+
+      if (res.error) {
+        setError('No se pudo guardar la categoría: ' + res.error.message)
+        return
+      }
+      newCat()
+      void revalidatePublicContent(['categories'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al guardar la categoría.')
+    } finally {
+      setSaving(false)
     }
-
-    const res = editingCategory
-      ? await supabase.from('menu_categories').update(payload).eq('id', editingCategory.id)
-      : await supabase.from('menu_categories').insert(payload)
-
-    setSaving(false)
-    if (res.error) {
-      setError('No se pudo guardar la categoría: ' + res.error.message)
-      return
-    }
-    newCat()
-    void revalidatePublicContent(['categories'])
-    onRefresh()
   }
-
-  const { confirm, ConfirmDialog } = useConfirm()
 
   async function removeCategory(cat: MenuCategory) {
     const ok = await confirm({
@@ -97,9 +102,29 @@ export default function CategoriesTab({
       danger: true,
     })
     if (!ok) return
-    await supabase.from('menu_categories').delete().eq('id', cat.id)
-    void revalidatePublicContent(['categories'])
-    onRefresh()
+
+    setError('')
+    setDeletingId(cat.id)
+    try {
+      const { error: delErr } = await supabase.from('menu_categories').delete().eq('id', cat.id)
+      if (delErr) {
+        setError(
+          delErr.code === '23503'
+            ? `No se puede eliminar "${cat.name}" porque tiene productos asociados. Reasígnalos primero.`
+            : 'No se pudo eliminar la categoría: ' + delErr.message,
+        )
+        return
+      }
+      if (editingCategory?.id === cat.id) {
+        newCat()
+      }
+      void revalidatePublicContent(['categories'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al eliminar la categoría.')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   return (
@@ -111,16 +136,35 @@ export default function CategoriesTab({
         </div>
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="staff-two-column-layout">
-        {/* Formulario */}
-        <form onSubmit={saveCategory} className="card menu-form-sticky" style={{ padding: 22, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12, alignSelf: 'start' }}>
+        <form
+          onSubmit={saveCategory}
+          className="card menu-form-sticky"
+          style={{
+            padding: 22,
+            background: 'var(--surface-card)',
+            borderRadius: 16,
+            border: '1px solid var(--border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            alignSelf: 'start',
+          }}
+        >
           <h3>{editingCategory ? 'Editar Categoría' : 'Nueva Categoría'}</h3>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Nombre *</label>
+            <label htmlFor="cat-name" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
+              Nombre *
+            </label>
             <input
+              id="cat-name"
               type="text"
               required
               value={form.name}
@@ -131,8 +175,11 @@ export default function CategoriesTab({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Nombre en inglés (opcional)</label>
+            <label htmlFor="cat-name-en" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
+              Nombre en inglés (opcional)
+            </label>
             <input
+              id="cat-name-en"
               type="text"
               value={form.name_en || ''}
               onChange={(e) => setForm({ ...form, name_en: e.target.value })}
@@ -142,8 +189,11 @@ export default function CategoriesTab({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Ícono (Emoji)</label>
+            <label htmlFor="cat-icon" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
+              Ícono (Emoji)
+            </label>
             <input
+              id="cat-icon"
               type="text"
               value={form.icon}
               onChange={(e) => setForm({ ...form, icon: e.target.value })}
@@ -153,8 +203,11 @@ export default function CategoriesTab({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Slug (Identificador URL)</label>
+            <label htmlFor="cat-slug" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
+              Slug (Identificador URL)
+            </label>
             <input
+              id="cat-slug"
               type="text"
               value={form.slug}
               onChange={(e) => setForm({ ...form, slug: e.target.value })}
@@ -164,8 +217,11 @@ export default function CategoriesTab({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Orden</label>
+            <label htmlFor="cat-sort" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
+              Orden
+            </label>
             <input
+              id="cat-sort"
               type="number"
               value={form.sort_order}
               onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })}
@@ -194,13 +250,20 @@ export default function CategoriesTab({
           </div>
         </form>
 
-        {/* Lista */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {categories.map((cat) => (
             <div
               key={cat.id}
               className="card"
-              style={{ padding: 16, background: 'var(--surface-card)', borderRadius: 14, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              style={{
+                padding: 16,
+                background: 'var(--surface-card)',
+                borderRadius: 14,
+                border: '1px solid var(--border)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ fontSize: '1.4rem' }}>{cat.icon}</span>
@@ -215,8 +278,13 @@ export default function CategoriesTab({
                 <button type="button" className="btn btn-sm btn-outline" onClick={() => editCategory(cat)}>
                   Editar
                 </button>
-                <button type="button" className="btn btn-sm btn-danger" onClick={() => removeCategory(cat)}>
-                  Eliminar
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={deletingId === cat.id}
+                  onClick={() => void removeCategory(cat)}
+                >
+                  {deletingId === cat.id ? 'Eliminando...' : 'Eliminar'}
                 </button>
               </div>
             </div>

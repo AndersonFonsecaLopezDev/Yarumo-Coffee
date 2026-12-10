@@ -8,52 +8,46 @@ type User = { id: string; email?: string; lastSignInAt?: string | null; profile:
 const empty = { email: '', password: '', displayName: '', role: 'staff' }
 
 export default function UserAdmin() {
+  const { confirm, ConfirmDialog } = useConfirm()
   const [users, setUsers] = useState<User[]>([])
   const [form, setForm] = useState(empty)
   const [editing, setEditing] = useState<User | null>(null)
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | 'owner' | 'manager' | 'staff'>('all')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isActive?: () => boolean) => {
     try {
       const response = await fetch('/api/admin/users', { cache: 'no-store' })
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
+      if (isActive && !isActive()) return
       if (!response.ok) {
-        setMessage(data.error || 'No se pudieron cargar los usuarios')
+        setMessage((data as { error?: string }).error || 'No se pudieron cargar los usuarios')
         return
       }
-      setUsers(data)
+      setUsers(Array.isArray(data) ? data : [])
     } catch {
-      setMessage('Error de conexión al cargar usuarios')
+      if (!isActive || isActive()) {
+        setMessage('Error de conexión al cargar usuarios')
+      }
     }
   }, [])
 
   useEffect(() => {
     let mounted = true
-    async function init() {
-      try {
-        const response = await fetch('/api/admin/users', { cache: 'no-store' })
-        const data = await response.json()
-        if (!mounted) return
-        if (!response.ok) {
-          setMessage(data.error || 'No se pudieron cargar los usuarios')
-          return
-        }
-        setUsers(data)
-      } catch {
-        if (mounted) setMessage('Error de conexión al cargar usuarios')
-      }
-    }
-    void init()
+    void Promise.resolve().then(() => {
+      if (mounted) void load(() => mounted)
+    })
     return () => {
       mounted = false
     }
-  }, [])
+  }, [load])
 
   function startEdit(user: User) {
     setEditing(user)
+    setMessage('')
     setForm({
       email: user.email || '',
       password: '',
@@ -69,30 +63,48 @@ export default function UserAdmin() {
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
-    setSaving(true)
-    setMessage('')
-    const response = await fetch('/api/admin/users', {
-      method: editing ? 'PATCH' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        editing
-          ? { id: editing.id, displayName: form.displayName, role: form.role, password: form.password || undefined }
-          : form,
-      ),
-    })
-    const data = await response.json()
-    setSaving(false)
-    if (!response.ok) {
-      setMessage(data.error || 'No se pudo guardar')
+    if (editing && form.password && form.password.length < 10) {
+      setMessage('La nueva contraseña debe tener al menos 10 caracteres.')
       return
     }
-    reset()
-    await load()
+    setSaving(true)
+    setMessage('')
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: editing ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          editing
+            ? {
+                id: editing.id,
+                displayName: form.displayName.trim(),
+                role: form.role,
+                password: form.password || undefined,
+              }
+            : {
+                email: form.email.trim(),
+                password: form.password,
+                displayName: form.displayName.trim(),
+                role: form.role,
+              },
+        ),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setMessage((data as { error?: string }).error || 'No se pudo guardar')
+        return
+      }
+      reset()
+      await load()
+    } catch {
+      setMessage('Error de conexión al guardar el usuario')
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const { confirm, ConfirmDialog } = useConfirm()
-
   async function remove(user: User) {
+    if (deletingId) return
     const ok = await confirm({
       title: '¿Eliminar usuario?',
       message: `¿Estás seguro de que deseas eliminar permanentemente la cuenta de ${user.email || 'este usuario'}?`,
@@ -100,10 +112,22 @@ export default function UserAdmin() {
       danger: true,
     })
     if (!ok) return
-    const response = await fetch(`/api/admin/users?id=${encodeURIComponent(user.id)}`, { method: 'DELETE' })
-    const data = await response.json()
-    if (!response.ok) setMessage(data.error || 'No se pudo eliminar')
-    else await load()
+    setDeletingId(user.id)
+    setMessage('')
+    try {
+      const response = await fetch(`/api/admin/users?id=${encodeURIComponent(user.id)}`, { method: 'DELETE' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setMessage((data as { error?: string }).error || 'No se pudo eliminar')
+      } else {
+        if (editing?.id === user.id) reset()
+        await load()
+      }
+    } catch {
+      setMessage('Error de conexión al eliminar el usuario')
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const filteredUsers = useMemo(() => {
@@ -126,7 +150,7 @@ export default function UserAdmin() {
           <span className="eyebrow">Accesos</span>
           <h2>Usuarios del equipo.</h2>
         </div>
-        <button className="button" onClick={reset}>
+        <button type="button" className="button" onClick={reset}>
           + Nuevo usuario
         </button>
       </div>
@@ -157,7 +181,7 @@ export default function UserAdmin() {
         </span>
       </div>
 
-      {message && <p className="admin-error">{message}</p>}
+      {message && <p className="admin-error" role="alert">{message}</p>}
       <div className="user-grid">
         <div className="admin-list">
           {filteredUsers.length === 0 ? (
@@ -172,8 +196,16 @@ export default function UserAdmin() {
                   </small>
                 </div>
                 <div>
-                  <button onClick={() => startEdit(user)}>Editar</button>
-                  <button onClick={() => remove(user)}>Eliminar</button>
+                  <button type="button" onClick={() => startEdit(user)} disabled={deletingId === user.id}>
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => remove(user)}
+                    disabled={deletingId === user.id}
+                  >
+                    {deletingId === user.id ? 'Eliminando…' : 'Eliminar'}
+                  </button>
                 </div>
               </article>
             ))
@@ -187,6 +219,7 @@ export default function UserAdmin() {
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               placeholder="Correo"
+              maxLength={120}
               required
             />
           )}
@@ -195,14 +228,16 @@ export default function UserAdmin() {
             value={form.displayName}
             onChange={(e) => setForm({ ...form, displayName: e.target.value })}
             placeholder="Nombre"
+            maxLength={80}
             required
           />
           <input
             type="password"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
-            placeholder={editing ? 'Nueva contraseña (opcional)' : 'Contraseña, mínimo 10 caracteres'}
-            minLength={editing ? 0 : 10}
+            placeholder={editing ? 'Nueva contraseña (opcional, mín. 10)' : 'Contraseña, mínimo 10 caracteres'}
+            minLength={10}
+            maxLength={128}
             required={!editing}
           />
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>

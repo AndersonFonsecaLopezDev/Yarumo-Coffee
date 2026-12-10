@@ -40,17 +40,16 @@ export function useUrlFilters<T extends Record<string, string>>(
   prefix: string,
   defaults: T,
 ) {
-  const defaultsRef = useRef<T>(defaults)
+  const [stableDefaults] = useState<T>(() => ({ ...defaults }))
   const didHydrateRef = useRef(false)
-
-  const [filters, setFiltersState] = useState<T>(() => defaults)
+  const [filters, setFiltersState] = useState<T>(() => ({ ...stableDefaults }))
 
   // Hidratar desde la URL tras el montaje en cliente y escuchar navegación popstate
   useEffect(() => {
     if (typeof window === 'undefined') return
 
     const syncFromLocation = () => {
-      const next = readFiltersFromSearch(prefix, defaultsRef.current, window.location.search)
+      const next = readFiltersFromSearch(prefix, stableDefaults, window.location.search)
       setFiltersState(next)
     }
 
@@ -63,19 +62,18 @@ export function useUrlFilters<T extends Record<string, string>>(
     return () => {
       window.removeEventListener('popstate', syncFromLocation)
     }
-  }, [prefix])
+  }, [prefix, stableDefaults])
 
-  // Sincronizar cambios de estado hacia la URL de forma pura en efecto (preservando history.state)
+  // Sincronizar cambios de estado hacia la URL preservando history.state
   useEffect(() => {
     if (typeof window === 'undefined' || !didHydrateRef.current) return
     const url = new URL(window.location.href)
-    const baseDefaults = defaultsRef.current
     let changed = false
 
     for (const [k, v] of Object.entries(filters)) {
       const paramKey = prefix ? `${prefix}_${k}` : k
       const currentParam = url.searchParams.get(paramKey)
-      if (v && v !== baseDefaults[k]) {
+      if (v && v !== stableDefaults[k]) {
         if (currentParam !== v) {
           url.searchParams.set(paramKey, v)
           changed = true
@@ -93,7 +91,7 @@ export function useUrlFilters<T extends Record<string, string>>(
         `${url.pathname}${url.search}${url.hash}`,
       )
     }
-  }, [filters, prefix])
+  }, [filters, prefix, stableDefaults])
 
   const setFilter = useCallback(<K extends keyof T>(key: K, value: T[K]) => {
     didHydrateRef.current = true
@@ -107,19 +105,18 @@ export function useUrlFilters<T extends Record<string, string>>(
 
   const resetFilters = useCallback(() => {
     didHydrateRef.current = true
-    setFiltersState({ ...defaultsRef.current })
-  }, [])
+    setFiltersState({ ...stableDefaults })
+  }, [stableDefaults])
 
   const activeCount = useMemo(() => {
-    const base = defaultsRef.current
     let count = 0
-    for (const key of Object.keys(base) as Array<keyof T>) {
-      if (filters[key] !== base[key]) {
+    for (const key of Object.keys(stableDefaults) as Array<keyof T>) {
+      if (filters[key] !== stableDefaults[key]) {
         count++
       }
     }
     return count
-  }, [filters])
+  }, [filters, stableDefaults])
 
   const hasActiveFilters = activeCount > 0
 

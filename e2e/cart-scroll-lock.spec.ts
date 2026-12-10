@@ -51,10 +51,10 @@ test.describe('Bloque 1 - Scroll bloqueado tras vaciar o cerrar el carrito', () 
     const overflowWhileOpen = await page.evaluate(() => document.body.style.overflow)
     expect(overflowWhileOpen).toBe('hidden')
 
-    // 3. Pulsar "Quitar" hasta vaciar el carrito
-    const removeBtn = page.locator('.cart-remove-btn').first()
-    await expect(removeBtn).toBeVisible()
-    await removeBtn.click()
+    // 3. Pulsar "Quitar" en bucle hasta vaciar por completo el carrito
+    while ((await page.locator('.cart-remove-btn').count()) > 0) {
+      await page.locator('.cart-remove-btn').first().click()
+    }
 
     // Modal se cierra automáticamente al vaciarse
     await expect(cartDialog).not.toBeVisible()
@@ -63,12 +63,16 @@ test.describe('Bloque 1 - Scroll bloqueado tras vaciar o cerrar el carrito', () 
     const overflowAfterEmpty = await page.evaluate(() => document.body.style.overflow)
     expect(overflowAfterEmpty).not.toBe('hidden')
 
-    // Verificar que window.scrollY responde tras wheel
+    // Verificar que la página realmente puede desplazarse (si tiene altura desplazable)
+    const canScroll = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)
     const initialScrollY = await page.evaluate(() => window.scrollY)
     await page.mouse.wheel(0, 800)
-    await page.waitForTimeout(300)
-    const scrolledY = await page.evaluate(() => window.scrollY)
-    expect(scrolledY).toBeGreaterThanOrEqual(initialScrollY)
+    if (canScroll) {
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialScrollY)
+    } else {
+      const scrolledY = await page.evaluate(() => window.scrollY)
+      expect(scrolledY).toBeGreaterThanOrEqual(initialScrollY)
+    }
 
     // 4. Agregar otro producto después: NO debe abrir el panel automáticamente
     if (addBtnCount > 0) {

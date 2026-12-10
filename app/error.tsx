@@ -30,12 +30,12 @@ export default function Error({
         </Link>
       </header>
 
-      <main className="content">
+      <main id="main-content" className="content">
         <div className="empty-state">
-          <div className="empty-state-icon">☕</div>
+          <div className="empty-state-icon" aria-hidden="true">☕</div>
           <h3><T k="error_title" /></h3>
           <p><T k="error_desc" /></p>
-          {error?.message && (
+          {process.env.NODE_ENV !== 'production' && error?.message && (
             <pre style={{
               margin: '12px auto',
               padding: '10px 14px',
@@ -52,7 +52,12 @@ export default function Error({
               {error.digest ? `\n(Digest: ${error.digest})` : ''}
             </pre>
           )}
-          <button onClick={reset}><T k="error_btn" /></button>
+          {process.env.NODE_ENV === 'production' && error?.digest && (
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 6 }}>
+              Ref: {error.digest}
+            </p>
+          )}
+          <button type="button" onClick={reset}><T k="error_btn" /></button>
         </div>
       </main>
     </>

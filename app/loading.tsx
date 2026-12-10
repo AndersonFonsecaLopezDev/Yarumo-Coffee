@@ -1,6 +1,6 @@
 export default function Loading() {
   return (
-    <main aria-busy="true" aria-label="Cargando el menú de Yarumo Coffee">
+    <main id="main-content" aria-busy="true" aria-label="Cargando el menú de Yarumo Coffee">
       <section className="content" style={{ paddingTop: 48 }}>
         <div className="section-top">
           <div>

@@ -15,14 +15,24 @@ test.describe('Experiencia del Cliente - Carta, Pedidos y Servicios', () => {
     const oppositeToggleText = initialToggleText === 'EN' ? 'ES' : 'EN'
     await expect(langBtn).toHaveText(oppositeToggleText)
 
-    // Si conmutó a EN, el enlace del menú es 'Digital Menu'; si conmutó a ES, es 'Carta Digital'
-    const expectedMenuText = oppositeToggleText === 'ES' ? 'Digital Menu' : 'Carta Digital'
-    await expect(page.locator('.nav-links a', { hasText: expectedMenuText })).toBeVisible()
+    // Verificar atributo lang y encabezado del catálogo (visible en móvil y escritorio)
+    const expectedLang = oppositeToggleText === 'ES' ? 'en' : 'es'
+    const expectedCatalogHeading = expectedLang === 'en' ? 'Our Menu' : 'Nuestra Carta'
+    await expect(page.locator('html')).toHaveAttribute('lang', expectedLang)
+    await expect(page.locator('.catalog-header')).toContainText(expectedCatalogHeading)
+
+    // En escritorio, también verificar la barra de navegación
+    const navLinks = page.locator('.nav-links')
+    if (await navLinks.isVisible()) {
+      const expectedMenuText = expectedLang === 'en' ? 'Digital Menu' : 'Carta Digital'
+      await expect(navLinks).toContainText(expectedMenuText)
+    }
 
     // Recargar página y verificar persistencia en localStorage
     await page.reload()
     await expect(langBtn).toHaveText(oppositeToggleText)
-    await expect(page.locator('.nav-links a', { hasText: expectedMenuText })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', expectedLang)
+    await expect(page.locator('.catalog-header')).toContainText(expectedCatalogHeading)
 
     // Regresar al idioma inicial
     await langBtn.click()

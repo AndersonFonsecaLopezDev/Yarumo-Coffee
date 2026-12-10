@@ -38,7 +38,7 @@ export default function MenuItemForm({
       </h3>
 
       {error && (
-        <div style={{ color: 'var(--red, #e53e3e)', fontSize: '0.85rem', marginBottom: 12 }}>
+        <div role="alert" style={{ color: 'var(--red, #e53e3e)', fontSize: '0.85rem', marginBottom: 12 }}>
           {error}
         </div>
       )}
@@ -82,7 +82,7 @@ export default function MenuItemForm({
             type="number"
             required
             min={0}
-            step={500}
+            step={100}
             value={form.price_cop}
             onChange={(e) => setForm({ ...form, price_cop: Number(e.target.value) })}
             className="input"
@@ -163,16 +163,17 @@ export default function MenuItemForm({
         </label>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <input
+            key={imageFile ? imageFile.name : 'no-file'}
             id="menu-image"
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/webp"
             onChange={(e) => setImageFile(e.target.files?.[0] || null)}
             className="input input-sm"
             style={{ flex: 1 }}
           />
           <input
             type="url"
-            placeholder="https://... o sube archivo"
+            placeholder="https://*.supabase.co/... o sube archivo"
             value={form.image_url}
             onChange={(e) => setForm({ ...form, image_url: e.target.value })}
             className="input input-sm"
@@ -184,6 +185,20 @@ export default function MenuItemForm({
             Seleccionado: {imageFile.name}
           </small>
         )}
+      </div>
+
+      <div>
+        <label htmlFor="menu-gallery-urls" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
+          Galería de fotos adicionales (URLs separadas por línea, opcional)
+        </label>
+        <textarea
+          id="menu-gallery-urls"
+          rows={2}
+          placeholder="https://*.supabase.co/storage/v1/object/public/menu-images/..."
+          value={form.gallery_urls}
+          onChange={(e) => setForm({ ...form, gallery_urls: e.target.value })}
+          className="input"
+        />
       </div>
 
       <div>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import type { CafeTable } from '../types'
 import { SITE_URL as PUBLIC_MENU_URL } from '@/lib/site-url'
@@ -12,17 +12,26 @@ type QrTabProps = {
 export default function QrTab({ tables }: QrTabProps) {
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const downloadTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
-  // Carga QRCode dinámicamente bajo demanda para no engordar el bundle de staff
+  useEffect(() => {
+    return () => {
+      downloadTimersRef.current.forEach(clearTimeout)
+      downloadTimersRef.current = []
+    }
+  }, [])
+
   async function generateQrs() {
     setLoading(true)
+    setError('')
     try {
       const QRCode = (await import('qrcode')).default
       const canonicalMenuUrl = PUBLIC_MENU_URL.replace(/\/$/, '')
 
       const generated = await Promise.all(
         tables.map(async (table) => {
-          const tableUrl = `${canonicalMenuUrl}/?mesa=${table.public_token}`
+          const tableUrl = `${canonicalMenuUrl}/?mesa=${encodeURIComponent(table.public_token)}`
           const dataUrl = await QRCode.toDataURL(tableUrl, {
             width: 320,
             margin: 3,
@@ -33,8 +42,8 @@ export default function QrTab({ tables }: QrTabProps) {
         }),
       )
       setQrCodes(Object.fromEntries(generated))
-    } catch (err) {
-      console.error('Error al generar códigos QR:', err)
+    } catch {
+      setError('No se pudieron generar los códigos QR. Intenta nuevamente.')
     } finally {
       setLoading(false)
     }
@@ -43,18 +52,22 @@ export default function QrTab({ tables }: QrTabProps) {
   function downloadQr(table: CafeTable) {
     const dataUrl = qrCodes[table.id]
     if (!dataUrl) return
+    const safeLabel = table.label.replace(/[^a-zA-Z0-9_-]/g, '-')
     const link = document.createElement('a')
     link.href = dataUrl
-    link.download = `yarumo-coffee-mesa-${table.label}.png`
+    link.download = `yarumo-coffee-mesa-${safeLabel}.png`
     link.click()
   }
 
+  const downloadableActiveTables = tables.filter((t) => t.active && Boolean(qrCodes[t.id]))
+
   function downloadAllQrs() {
-    tables
-      .filter((t) => t.active && qrCodes[t.id])
-      .forEach((t, index) => {
-        window.setTimeout(() => downloadQr(t), index * 180)
-      })
+    downloadTimersRef.current.forEach(clearTimeout)
+    downloadTimersRef.current = []
+    downloadableActiveTables.forEach((t, index) => {
+      const timer = setTimeout(() => downloadQr(t), index * 180)
+      downloadTimersRef.current.push(timer)
+    })
   }
 
   return (
@@ -68,12 +81,12 @@ export default function QrTab({ tables }: QrTabProps) {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={generateQrs}
-            disabled={loading}
+            onClick={() => void generateQrs()}
+            disabled={loading || tables.length === 0}
           >
             {loading ? 'Generando...' : 'Generar Códigos QR'}
           </button>
-          {Object.keys(qrCodes).length > 0 && (
+          {downloadableActiveTables.length > 0 && (
             <button type="button" className="btn btn-secondary" onClick={downloadAllQrs}>
               Descargar Todos ↓
             </button>
@@ -81,16 +94,38 @@ export default function QrTab({ tables }: QrTabProps) {
         </div>
       </div>
 
-      <div className="qr-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 20, marginTop: 24 }}>
+      {error && (
+        <div className="alert alert-error" role="alert" style={{ marginTop: 14 }}>
+          {error}
+        </div>
+      )}
+
+      <div
+        className="qr-grid"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+          gap: 20,
+          marginTop: 24,
+        }}
+      >
         {tables.map((table) => {
           const qrDataUrl = qrCodes[table.id]
           return (
             <div
               key={table.id}
               className="card qr-card"
-              style={{ textAlign: 'center', padding: 20, background: 'var(--surface-card)', borderRadius: 16, border: '1px solid var(--border)' }}
+              style={{
+                textAlign: 'center',
+                padding: 20,
+                background: 'var(--surface-card)',
+                borderRadius: 16,
+                border: '1px solid var(--border)',
+              }}
             >
-              <h3 style={{ margin: '0 0 12px' }}>Mesa {table.label}</h3>
+              <h3 style={{ margin: '0 0 12px' }}>
+                Mesa {table.label} {!table.active ? '(Inactiva)' : ''}
+              </h3>
               {qrDataUrl ? (
                 <div style={{ margin: '0 auto 16px', width: 180, height: 180, position: 'relative' }}>
                   <Image

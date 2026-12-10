@@ -91,7 +91,10 @@ export default function MenuFilters({
         <select
           id="menu-sort-select"
           value={filters.sort}
-          onChange={(e) => setFilter('sort', e.target.value)}
+          onChange={(e) => {
+            setFilter('sort', e.target.value)
+            setCurrentPage(1)
+          }}
           className="filter-control-select"
           style={{ minWidth: 145 }}
         >
@@ -135,7 +138,10 @@ export default function MenuFilters({
             <button
               type="button"
               className="filter-chip-remove"
-              onClick={() => setFilter('q', '')}
+              onClick={() => {
+                setFilter('q', '')
+                setCurrentPage(1)
+              }}
               aria-label="Quitar filtro de texto"
             >
               ✕
@@ -149,7 +155,10 @@ export default function MenuFilters({
             <button
               type="button"
               className="filter-chip-remove"
-              onClick={() => setFilter('cat', 'all')}
+              onClick={() => {
+                setFilter('cat', 'all')
+                setCurrentPage(1)
+              }}
               aria-label="Quitar filtro de categoría"
             >
               ✕
@@ -163,7 +172,10 @@ export default function MenuFilters({
             <button
               type="button"
               className="filter-chip-remove"
-              onClick={() => setFilter('avail', 'all')}
+              onClick={() => {
+                setFilter('avail', 'all')
+                setCurrentPage(1)
+              }}
               aria-label="Quitar filtro de disponibilidad"
             >
               ✕
@@ -177,7 +189,10 @@ export default function MenuFilters({
             <button
               type="button"
               className="filter-chip-remove"
-              onClick={() => setFilter('photo', 'all')}
+              onClick={() => {
+                setFilter('photo', 'all')
+                setCurrentPage(1)
+              }}
               aria-label="Quitar filtro de foto"
             >
               ✕
@@ -189,7 +204,10 @@ export default function MenuFilters({
           <button
             type="button"
             className="btn-clear-filters"
-            onClick={resetFilters}
+            onClick={() => {
+              resetFilters()
+              setCurrentPage(1)
+            }}
             id="btn-clear-menu-filters"
           >
             Limpiar filtros

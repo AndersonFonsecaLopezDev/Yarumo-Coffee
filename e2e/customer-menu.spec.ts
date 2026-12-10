@@ -14,7 +14,7 @@ test.describe('Cliente en mesa', () => {
 
     // El menú se renderiza en el servidor: debería haber al menos un producto
     // visible sin depender de ninguna petición adicional del cliente.
-    await expect(page.locator('.item').first()).toBeVisible()
+    await expect(page.locator('.item-card').first()).toBeVisible()
 
     await page.getByRole('button', { name: 'Pedir la cuenta' }).click()
 
@@ -24,7 +24,7 @@ test.describe('Cliente en mesa', () => {
   test('agrega un producto al pedido y abre el carrito flotante', async ({ page }) => {
     await page.goto(`/?mesa=${tableToken}`)
 
-    await expect(page.locator('.item').first()).toBeVisible()
+    await expect(page.locator('.item-card').first()).toBeVisible()
 
     // Agregar el primer producto al carrito
     await page.locator('.add-to-cart-btn').first().click()

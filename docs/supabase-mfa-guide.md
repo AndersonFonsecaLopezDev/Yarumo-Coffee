@@ -20,17 +20,19 @@ El panel `/staff` gestiona precios, catálogo comercial, comandas de mesas en ti
 
 ---
 
-### 3. Procedimiento para el Personal (Dueño y Administradores)
+### 3. Procedimiento de Inscripción en `/staff` (Pendiente de UI)
+> **Estado actual:** La interfaz de inscripción TOTP dentro de `/staff` todavía no está implementada; esta sección documenta el flujo previsto de Supabase Auth para cuando se incorpore en el panel.
+
 1. Iniciar sesión normalmente con correo y contraseña en `/staff`.
-2. Una vez dentro, en la pestaña **Configuración** (`settings`) o perfil de usuario:
-   - La app invoca el flujo nativo de Supabase Auth:
+2. Una vez implementada la sección de seguridad en **Configuración** (`settings`) o perfil de usuario:
+   - La app invocará el flujo nativo de Supabase Auth:
      ```ts
      const { data, error } = await supabase.auth.mfa.enroll({
        factorType: 'totp',
        friendlyName: 'Yarumo Authenticator'
      })
      ```
-   - Se presenta un código QR en pantalla o la clave secreta manual.
+   - Se presentará un código QR en pantalla o la clave secreta manual.
 3. El usuario escanea el código QR con su aplicación de autenticación preferida:
    - **Google Authenticator** (Android / iOS)
    - **1Password** o **Bitwarden**
@@ -46,19 +48,42 @@ El panel `/staff` gestiona precios, catálogo comercial, comandas de mesas en ti
 ---
 
 ### 4. Aplicación de Políticas RLS y Nivel de Garantía (AAL2)
-Para forzar que las operaciones críticas del panel (como `/api/admin/users` o mutaciones sobre `menu_items`) requieran obligatoriamente haber completado el segundo factor:
+> **Importante:** No apliques `as restrictive for all` sobre `staff_profiles`, ya que bloquearía `SELECT` del propio perfil antes de completar el desafío MFA. Restringe únicamente mutaciones (`INSERT`, `UPDATE`, `DELETE`) y exige AAL2 en el servidor dentro de `/api/admin/users` (que usa `service_role` y omite RLS).
 
 ```sql
--- Ejemplo de política Postgres RLS reforzada para requerir AAL2 (Authenticator verificado)
-create policy "Solo administradores con MFA pueden editar usuarios"
+-- Ejemplo de políticas Postgres RLS restrictivas solo para escrituras (requiere AAL2)
+create policy "Solo administradores con MFA pueden crear perfiles"
 on public.staff_profiles
 as restrictive
-for all
+for insert
+to authenticated
+with check (
+  auth.jwt()->>'aal' = 'aal2'
+);
+
+create policy "Solo administradores con MFA pueden editar perfiles"
+on public.staff_profiles
+as restrictive
+for update
+to authenticated
+using (
+  auth.jwt()->>'aal' = 'aal2'
+)
+with check (
+  auth.jwt()->>'aal' = 'aal2'
+);
+
+create policy "Solo administradores con MFA pueden eliminar perfiles"
+on public.staff_profiles
+as restrictive
+for delete
 to authenticated
 using (
   auth.jwt()->>'aal' = 'aal2'
 );
 ```
+
+Además, en el endpoint de servidor `/api/admin/users` (que opera con `createAdminClient()`), verifica explícitamente el nivel AAL del usuario autenticado usando `supabase.auth.mfa.getAuthenticatorAssuranceLevel()` y rechaza peticiones con `currentLevel !== 'aal2'` cuando `nextLevel === 'aal2'`.
 
 ---
 

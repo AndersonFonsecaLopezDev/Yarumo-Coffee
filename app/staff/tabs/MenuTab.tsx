@@ -6,6 +6,8 @@ import type { MenuItem, MenuCategory, MenuForm } from '../types'
 import { createClient } from '@/lib/supabase/client'
 import { revalidatePublicContent } from '@/app/actions/revalidate'
 import { normalizeText, useUrlFilters, useDebouncedValue } from '@/lib/filters'
+import { formatCop } from '@/lib/format'
+import { isSafeNextImageUrl, validateImageUploadFile } from '@/lib/validation'
 import PrintMenuModal from './PrintMenuModal'
 import MenuItemOptionsModal from './MenuItemOptionsModal'
 import { useConfirm } from '@/components/ConfirmModal'
@@ -68,7 +70,6 @@ export default function MenuTab({
   const [error, setError] = useState('')
   const [showPrintModal, setShowPrintModal] = useState(false)
   const [optionsModalItem, setOptionsModalItem] = useState<MenuItem | null>(null)
-  const [showMobileFilters, setShowMobileFilters] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const PAGE_SIZE = 15
 
@@ -119,78 +120,95 @@ export default function MenuTab({
 
   async function saveItem(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.name.trim() || form.price_cop < 0) {
+    if (!form.name.trim() || !Number.isFinite(form.price_cop) || form.price_cop < 0) {
       setError('Completa un nombre y un precio válido.')
       return
     }
-    setSaving(true)
-    setError('')
-    let imageUrl = form.image_url.trim() || null
-
-    if (imageFile) {
-      if (!imageFile.type.startsWith('image/') || imageFile.size > 5 * 1024 * 1024) {
-        setSaving(false)
-        setError('Las imágenes deben ser JPG, PNG o WebP y pesar máximo 5 MB.')
-        return
-      }
-      const extension = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg'
-      const path = `${crypto.randomUUID()}.${extension}`
-      const upload = await supabase.storage
-        .from('menu-images')
-        .upload(path, imageFile, { cacheControl: '31536000', contentType: imageFile.type, upsert: false })
-      if (upload.error) {
-        setSaving(false)
-        setError('No se pudo cargar la imagen. Verifica el bucket menu-images en Supabase.')
-        return
-      }
-      imageUrl = supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
+    const rawImageUrl = form.image_url.trim()
+    if (!imageFile && rawImageUrl && !isSafeNextImageUrl(rawImageUrl)) {
+      setError('La URL de la imagen debe ser una ruta local (/) o una URL HTTPS/HTTP válida.')
+      return
+    }
+    const parsedGalleryUrls = form.gallery_urls
+      .split('\n')
+      .map((u) => u.trim())
+      .filter(Boolean)
+    if (parsedGalleryUrls.some((u) => !isSafeNextImageUrl(u))) {
+      setError('Todas las URLs de la galería deben ser rutas locales (/) o URLs HTTPS/HTTP válidas.')
+      return
     }
 
-    const matchedCategory = categories.find(
-      (c) => c.id === form.category_id || c.name === form.category,
-    ) || categories[0]
+    setSaving(true)
+    setError('')
+    try {
+      let imageUrl = rawImageUrl || null
 
-    const payload = {
-      name: form.name.trim(),
-      name_en: form.name_en?.trim() || null,
-      slug:
+      if (imageFile) {
+        const validation = validateImageUploadFile(imageFile)
+        if (!validation.ok) {
+          setError(validation.error)
+          return
+        }
+        const path = `${crypto.randomUUID()}.${validation.ext}`
+        const upload = await supabase.storage
+          .from('menu-images')
+          .upload(path, imageFile, { cacheControl: '31536000', contentType: imageFile.type, upsert: false })
+        if (upload.error) {
+          setError('No se pudo cargar la imagen. Verifica el bucket menu-images en Supabase.')
+          return
+        }
+        imageUrl = supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
+      }
+
+      const matchedCategory = categories.find(
+        (c) => c.id === form.category_id || c.name === form.category,
+      ) || categories[0]
+
+      const baseSlug =
         form.slug.trim() ||
         form.name
           .toLowerCase()
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/[^a-z0-9]+/g, '-')
-          .replace(/(^-|-$)/g, ''),
-      description: form.description.trim(),
-      description_en: form.description_en?.trim() || null,
-      price_cop: Number(form.price_cop),
-      category: matchedCategory?.name || form.category,
-      category_id: matchedCategory?.id || null,
-      available: form.available,
-      sort_order: Number(form.sort_order) || 0,
-      image_url: imageUrl,
-      gallery_urls: form.gallery_urls
-        .split('\n')
-        .map((u) => u.trim())
-        .filter(Boolean),
-      tags: (form.tags || '')
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
-    }
+          .replace(/(^-|-$)/g, '') ||
+        `producto-${Date.now().toString(36)}`
 
-    const result = editing
-      ? await supabase.from('menu_items').update(payload).eq('id', editing.id)
-      : await supabase.from('menu_items').insert(payload)
+      const payload = {
+        name: form.name.trim(),
+        name_en: form.name_en?.trim() || null,
+        slug: baseSlug,
+        description: form.description.trim(),
+        description_en: form.description_en?.trim() || null,
+        price_cop: Math.round(Number(form.price_cop)),
+        category: matchedCategory?.name || form.category,
+        category_id: matchedCategory?.id || null,
+        available: form.available,
+        sort_order: Number(form.sort_order) || 0,
+        image_url: imageUrl,
+        gallery_urls: parsedGalleryUrls,
+        tags: (form.tags || '')
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+      }
 
-    setSaving(false)
-    if (result.error) {
-      setError('No se pudo guardar el producto: ' + result.error.message)
-      return
+      const result = editing
+        ? await supabase.from('menu_items').update(payload).eq('id', editing.id)
+        : await supabase.from('menu_items').insert(payload)
+
+      if (result.error) {
+        setError('No se pudo guardar el producto: ' + result.error.message)
+        return
+      }
+      newItem()
+      void revalidatePublicContent(['menu'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al guardar el producto.')
+    } finally {
+      setSaving(false)
     }
-    newItem()
-    void revalidatePublicContent(['menu'])
-    onRefresh()
   }
 
   async function removeItem(item: MenuItem) {
@@ -201,27 +219,42 @@ export default function MenuTab({
       danger: true,
     })
     if (!ok) return
-    const { error: delError } = await supabase.from('menu_items').delete().eq('id', item.id)
-    if (delError) setError('Error al eliminar: ' + delError.message)
-    else {
+    setError('')
+    try {
+      const { error: delError } = await supabase.from('menu_items').delete().eq('id', item.id)
+      if (delError) {
+        setError('Error al eliminar: ' + delError.message)
+        return
+      }
+      if (editing?.id === item.id) {
+        newItem()
+      }
+      setSelectedIds((prev) => prev.filter((id) => id !== item.id))
       void revalidatePublicContent(['menu'])
       onRefresh()
+    } catch {
+      setError('Error de conexión al eliminar el producto.')
     }
   }
 
   // Alternar disponibilidad rápida ("Agotado hoy / Disponible")
   async function toggleAvailability(item: MenuItem) {
-    const nextState = !item.available
-    const { error: updErr } = await supabase
-      .from('menu_items')
-      .update({ available: nextState })
-      .eq('id', item.id)
+    setError('')
+    try {
+      const nextState = !item.available
+      const { error: updErr } = await supabase
+        .from('menu_items')
+        .update({ available: nextState })
+        .eq('id', item.id)
 
-    if (updErr) {
-      setError('Error al actualizar disponibilidad: ' + updErr.message)
-    } else {
-      void revalidatePublicContent(['menu'])
-      onRefresh()
+      if (updErr) {
+        setError('Error al actualizar disponibilidad: ' + updErr.message)
+      } else {
+        void revalidatePublicContent(['menu'])
+        onRefresh()
+      }
+    } catch {
+      setError('Error de conexión al actualizar disponibilidad.')
     }
   }
 
@@ -281,12 +314,13 @@ export default function MenuTab({
       })
   }, [items, debouncedQuery, filters.cat, filters.avail, filters.photo, filters.min_p, filters.max_p, filters.sort, categories])
 
-  // Paginación
+  // Paginación segura ante cambios de filtros
   const totalPages = Math.ceil(filteredItems.length / PAGE_SIZE) || 1
+  const safePage = Math.min(Math.max(1, currentPage), totalPages)
   const paginatedItems = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE
+    const start = (safePage - 1) * PAGE_SIZE
     return filteredItems.slice(start, start + PAGE_SIZE)
-  }, [filteredItems, currentPage])
+  }, [filteredItems, safePage])
 
   // Manejo de Selección Múltiple
   const allFilteredSelected = filteredItems.length > 0 && filteredItems.every((it) => selectedIds.includes(it.id))
@@ -309,43 +343,58 @@ export default function MenuTab({
   async function handleBulkAvailability(available: boolean) {
     if (selectedIds.length === 0) return
     setBulkActionLoading(true)
-    const { error: bulkErr } = await supabase
-      .from('menu_items')
-      .update({ available })
-      .in('id', selectedIds)
+    setError('')
+    try {
+      const { error: bulkErr } = await supabase
+        .from('menu_items')
+        .update({ available })
+        .in('id', selectedIds)
 
-    setBulkActionLoading(false)
-    if (bulkErr) setError('Error al actualizar en lote: ' + bulkErr.message)
-    else {
-      setSelectedIds([])
-      void revalidatePublicContent(['menu'])
-      onRefresh()
+      if (bulkErr) setError('Error al actualizar en lote: ' + bulkErr.message)
+      else {
+        setSelectedIds([])
+        void revalidatePublicContent(['menu'])
+        onRefresh()
+      }
+    } catch {
+      setError('Error de conexión al actualizar disponibilidad en lote.')
+    } finally {
+      setBulkActionLoading(false)
     }
   }
 
   async function handleBulkCategorySubmit(targetCategoryId: string) {
     if (!targetCategoryId || selectedIds.length === 0) return
     setBulkActionLoading(true)
-    const cat = categories.find((c) => c.id === targetCategoryId)
-    const { error: bulkErr } = await supabase
-      .from('menu_items')
-      .update({
-        category_id: targetCategoryId,
-        category: cat?.name || 'General',
-      })
-      .in('id', selectedIds)
+    setError('')
+    try {
+      const cat = categories.find((c) => c.id === targetCategoryId)
+      const { error: bulkErr } = await supabase
+        .from('menu_items')
+        .update({
+          category_id: targetCategoryId,
+          category: cat?.name || 'General',
+        })
+        .in('id', selectedIds)
 
-    setBulkActionLoading(false)
-    if (bulkErr) setError('Error al cambiar categoría: ' + bulkErr.message)
-    else {
-      setSelectedIds([])
-      void revalidatePublicContent(['menu'])
-      onRefresh()
+      if (bulkErr) setError('Error al cambiar categoría: ' + bulkErr.message)
+      else {
+        setSelectedIds([])
+        void revalidatePublicContent(['menu'])
+        onRefresh()
+      }
+    } catch {
+      setError('Error de conexión al cambiar categoría en lote.')
+    } finally {
+      setBulkActionLoading(false)
     }
   }
 
   async function handleBulkPriceAdjustSubmit(percent: number) {
-    if (Number.isNaN(percent) || selectedIds.length === 0) return
+    if (!Number.isFinite(percent) || percent < -90 || percent > 300 || selectedIds.length === 0) {
+      setError('El porcentaje de ajuste debe estar entre -90% y +300%.')
+      return
+    }
 
     const ok = await confirm({
       title: '¿Ajustar precios en lote?',
@@ -355,19 +404,24 @@ export default function MenuTab({
     if (!ok) return
 
     setBulkActionLoading(true)
-    const itemsToUpdate = items.filter((it) => selectedIds.includes(it.id))
-    const updates = itemsToUpdate.map((it) => {
-      const multiplier = 1 + percent / 100
-      // Redondear a centenas más cercanas en COP (ej. 100 COP)
-      const newPrice = Math.max(0, Math.round((it.price_cop * multiplier) / 100) * 100)
-      return supabase.from('menu_items').update({ price_cop: newPrice }).eq('id', it.id)
-    })
-
-    await Promise.all(updates)
-    setBulkActionLoading(false)
-    setSelectedIds([])
-    void revalidatePublicContent(['menu'])
-    onRefresh()
+    setError('')
+    try {
+      const { error: rpcErr } = await supabase.rpc('bulk_adjust_menu_prices', {
+        p_ids: selectedIds,
+        p_percent: percent,
+      })
+      if (rpcErr) {
+        setError('Error al ajustar precios en lote: ' + rpcErr.message)
+        return
+      }
+      setSelectedIds([])
+      void revalidatePublicContent(['menu'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al ajustar precios en lote.')
+    } finally {
+      setBulkActionLoading(false)
+    }
   }
 
   return (
@@ -391,7 +445,7 @@ export default function MenuTab({
         </div>
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
 
       <div className="staff-two-column-layout">
         {/* Formulario de Creación / Edición */}
@@ -401,7 +455,7 @@ export default function MenuTab({
           categories={categories}
           editing={editing}
           saving={saving}
-          error={error}
+          error=""
           imageFile={imageFile}
           setImageFile={setImageFile}
           onSave={saveItem}
@@ -505,7 +559,7 @@ export default function MenuTab({
                         </td>
                         <td>{item.category}</td>
                         <td>
-                          <strong>${item.price_cop.toLocaleString('es-CO')}</strong>
+                          <strong>{formatCop(item.price_cop)}</strong>
                         </td>
                         <td>
                           <button
@@ -599,7 +653,7 @@ export default function MenuTab({
                       <div>
                         <strong>{item.name}</strong>
                         <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                          ${item.price_cop.toLocaleString('es-CO')} · {item.category}
+                          {formatCop(item.price_cop)} · {item.category}
                         </div>
                         {item.description && (
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2, maxWidth: 360 }}>
@@ -644,22 +698,22 @@ export default function MenuTab({
           {totalPages > 1 && (
             <div className="pagination-controls">
               <span>
-                Página {currentPage} de {totalPages} ({filteredItems.length} ítems)
+                Página {safePage} de {totalPages} ({filteredItems.length} ítems)
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
                   className="btn btn-sm btn-outline"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
                 >
                   ← Anterior
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-outline"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
                 >
                   Siguiente →
                 </button>
@@ -679,106 +733,6 @@ export default function MenuTab({
         onBulkCategoryChange={handleBulkCategorySubmit}
         onBulkPriceAdjust={handleBulkPriceAdjustSubmit}
       />
-
-      {/* Bottom Sheet Móvil para Filtros */}
-      {showMobileFilters && (
-        <div className="bottom-sheet-backdrop" onClick={() => setShowMobileFilters(false)}>
-          <div className="bottom-sheet-content" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0 }}>Filtros del Catálogo</h3>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline"
-                onClick={() => setShowMobileFilters(false)}
-              >
-                ✕ Cerrar
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Categoría</label>
-                <select
-                  value={filters.cat}
-                  onChange={(e) => setFilter('cat', e.target.value)}
-                  className="input"
-                  style={{ width: '100%' }}
-                >
-                  <option value="all">Todas las categorías</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Disponibilidad</label>
-                <select
-                  value={filters.avail}
-                  onChange={(e) => setFilter('avail', e.target.value)}
-                  className="input"
-                  style={{ width: '100%' }}
-                >
-                  <option value="all">Todos</option>
-                  <option value="available">Solo disponibles</option>
-                  <option value="sold_out">Solo agotados</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Fotos</label>
-                <select
-                  value={filters.photo}
-                  onChange={(e) => setFilter('photo', e.target.value)}
-                  className="input"
-                  style={{ width: '100%' }}
-                >
-                  <option value="all">Todas</option>
-                  <option value="with_photo">Con foto</option>
-                  <option value="without_photo">Sin foto</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Ordenar por</label>
-                <select
-                  value={filters.sort}
-                  onChange={(e) => setFilter('sort', e.target.value)}
-                  className="input"
-                  style={{ width: '100%' }}
-                >
-                  <option value="sort_order">Orden de carta</option>
-                  <option value="name_asc">Nombre (A-Z)</option>
-                  <option value="name_desc">Nombre (Z-A)</option>
-                  <option value="price_asc">Menor precio</option>
-                  <option value="price_desc">Mayor precio</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={resetFilters}
-                  style={{ flex: 1 }}
-                >
-                  Limpiar
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setShowMobileFilters(false)}
-                  style={{ flex: 1 }}
-                >
-                  Ver ({filteredItems.length})
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal de Impresión */}
       {showPrintModal && (

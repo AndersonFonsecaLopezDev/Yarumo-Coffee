@@ -15,13 +15,13 @@ export default function NotFound() {
         </Link>
       </header>
 
-      <main className="content">
+      <main id="main-content" className="content">
         <div className="empty-state">
-          <div className="empty-state-icon">🌿</div>
+          <div className="empty-state-icon" aria-hidden="true">🌿</div>
           <h3><T k="not_found_title" /></h3>
           <p><T k="not_found_desc" /></p>
-          <Link href="/">
-            <button><T k="not_found_btn" /></button>
+          <Link href="/" className="button">
+            <T k="not_found_btn" />
           </Link>
         </div>
       </main>

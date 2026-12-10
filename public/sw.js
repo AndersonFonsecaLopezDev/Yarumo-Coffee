@@ -1,7 +1,10 @@
 // Service Worker para Yarumo Coffee
-// Versión 5: Network-First para navegación pública con respaldo en caché offline.
-// Excluye expresamente /staff, APIs, Auth y llamadas REST autenticadas.
-const CACHE_NAME = 'yarumo-cache-v5'
+// Versión 5: Cachés separados (páginas, estáticos e imágenes) con Network-First para navegación pública.
+// Excluye expresamente /staff, APIs, Auth, peticiones RSC y llamadas REST autenticadas.
+const PAGE_CACHE = 'yarumo-cache-v5'
+const STATIC_CACHE = 'yarumo-static-v5'
+const IMAGE_CACHE = 'yarumo-images-v5'
+const ACTIVE_CACHES = new Set([PAGE_CACHE, STATIC_CACHE, IMAGE_CACHE])
 const MAX_IMAGE_ENTRIES = 80
 
 const PRECACHE_ASSETS = [
@@ -15,27 +18,15 @@ const PRECACHE_ASSETS = [
   '/icon-512.png',
 ]
 
-// Poda LRU/FIFO para mantener las imágenes cacheadas bajo el límite de entradas
+// Poda FIFO para mantener el caché de imágenes bajo el límite configurado
 async function pruneCacheEntries(cacheName, maxEntries) {
   try {
     const cache = await caches.open(cacheName)
     const keys = await cache.keys()
-    const imageKeys = keys.filter((req) => {
-      const u = new URL(req.url)
-      return (
-        u.pathname.endsWith('.webp') ||
-        u.pathname.endsWith('.avif') ||
-        u.pathname.endsWith('.png') ||
-        u.pathname.endsWith('.jpg') ||
-        u.pathname.endsWith('.jpeg') ||
-        u.pathname.includes('/storage/v1/object/public/')
-      )
-    })
-
-    if (imageKeys.length > maxEntries) {
-      const countToDelete = imageKeys.length - maxEntries
+    if (keys.length > maxEntries) {
+      const countToDelete = keys.length - maxEntries
       for (let i = 0; i < countToDelete; i++) {
-        await cache.delete(imageKeys[i])
+        await cache.delete(keys[i])
       }
     }
   } catch {}
@@ -44,7 +35,7 @@ async function pruneCacheEntries(cacheName, maxEntries) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(CACHE_NAME)
+      .open(PAGE_CACHE)
       .then(async (cache) => {
         await Promise.allSettled(
           PRECACHE_ASSETS.map(async (asset) => {
@@ -68,7 +59,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) => {
-            if (key !== CACHE_NAME) {
+            if (!ACTIVE_CACHES.has(key)) {
               return caches.delete(key)
             }
           }),
@@ -81,10 +72,22 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event
 
-  // 1. Solo cachear peticiones GET
+  // 1. Solo cachear peticiones GET sobre HTTP(S)
   if (request.method !== 'GET') return
 
-  const url = new URL(request.url)
+  let url
+  try {
+    url = new URL(request.url)
+  } catch {
+    return
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return
+  }
+
+  const isSameOrigin = url.origin === self.location.origin
+  const isSupabaseHost = url.hostname.endsWith('.supabase.co')
 
   // 2. EXCLUSIÓN ESTRICTA: Rutas de administración, autenticación y endpoints de API
   if (
@@ -98,7 +101,7 @@ self.addEventListener('fetch', (event) => {
 
   // 3. EXCLUSIÓN ESTRICTA: Llamadas a APIs de Supabase (REST, Auth, Realtime)
   if (
-    url.hostname.endsWith('supabase.co') &&
+    isSupabaseHost &&
     (url.pathname.startsWith('/rest/v1') ||
       url.pathname.startsWith('/auth/v1') ||
       url.pathname.startsWith('/realtime/v1'))
@@ -112,42 +115,55 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 5. Estrategia por tipo de recurso:
-  // A. Recursos estáticos inmutables de Next.js (_next/static/) e imágenes: Cache-First con fallback a red
-  const isStaticAsset =
-    url.pathname.startsWith('/_next/static/') ||
-    url.pathname.endsWith('.woff2') ||
-    url.pathname.endsWith('.webp') ||
-    url.pathname.endsWith('.avif') ||
-    url.pathname.endsWith('.png') ||
-    url.pathname.endsWith('.jpg') ||
-    url.pathname.endsWith('.jpeg') ||
-    url.pathname.endsWith('.svg') ||
-    (url.hostname.endsWith('supabase.co') && url.pathname.startsWith('/storage/v1/object/public/'))
+  const isImageAsset =
+    (isSameOrigin &&
+      (url.pathname.endsWith('.webp') ||
+        url.pathname.endsWith('.avif') ||
+        url.pathname.endsWith('.png') ||
+        url.pathname.endsWith('.jpg') ||
+        url.pathname.endsWith('.jpeg') ||
+        url.pathname.endsWith('.svg'))) ||
+    (isSupabaseHost && url.pathname.startsWith('/storage/v1/object/public/'))
 
-  if (isStaticAsset) {
+  const isStaticBundle =
+    isSameOrigin &&
+    (url.pathname.startsWith('/_next/static/') || url.pathname.endsWith('.woff2'))
+
+  // A. Bundles estáticos inmutables e imágenes: Cache-First con fallback a red
+  if (isStaticBundle || isImageAsset) {
+    const targetCacheName = isImageAsset ? IMAGE_CACHE : STATIC_CACHE
     event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
+      caches.open(targetCacheName).then(async (cache) => {
         const cached = await cache.match(request)
         if (cached) return cached
 
         try {
           const networkRes = await fetch(request)
           if (networkRes && networkRes.status === 200) {
-            cache.put(request, networkRes.clone())
-            void pruneCacheEntries(CACHE_NAME, MAX_IMAGE_ENTRIES)
+            const clone = networkRes.clone()
+            event.waitUntil(
+              cache
+                .put(request, clone)
+                .then(() =>
+                  isImageAsset ? pruneCacheEntries(IMAGE_CACHE, MAX_IMAGE_ENTRIES) : undefined,
+                ),
+            )
           }
           return networkRes
         } catch {
-          return cached || new Response('', { status: 408 })
+          return cached || new Response('', { status: 503 })
         }
       }),
     )
     return
   }
 
-  // B. Páginas públicas (/ y /recomendaciones): Network-First con respaldo en caché solo sin conexión
+  // B. Navegación HTML a páginas públicas (excluyendo payloads RSC de Next.js App Router)
   const isPublicPage =
-    url.origin === self.location.origin &&
+    isSameOrigin &&
+    request.mode === 'navigate' &&
+    !request.headers.has('RSC') &&
+    !url.searchParams.has('_rsc') &&
     (url.pathname === '/' || url.pathname === '/recomendaciones' || url.pathname.startsWith('/producto/'))
 
   if (isPublicPage) {
@@ -156,22 +172,24 @@ self.addEventListener('fetch', (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone()
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseClone)
-            })
+            event.waitUntil(
+              caches.open(PAGE_CACHE).then((cache) => cache.put(request, responseClone)),
+            )
           }
           return networkResponse
         })
         .catch(async () => {
-          const cache = await caches.open(CACHE_NAME)
+          const cache = await caches.open(PAGE_CACHE)
           const cachedResponse = await cache.match(request)
           if (cachedResponse) {
             return cachedResponse
           }
-          // Fallback a la raíz si no hay coincidencia exacta de ruta
           const rootFallback = await cache.match('/')
           if (rootFallback) return rootFallback
-          return new Response('Sin conexión', { status: 503, headers: { 'Content-Type': 'text/plain' } })
+          return new Response('Sin conexión', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
         }),
     )
   }

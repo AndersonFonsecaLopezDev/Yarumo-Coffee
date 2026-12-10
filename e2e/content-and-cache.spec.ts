@@ -49,13 +49,13 @@ test.describe('Bloque 10 - Contenido, configuración centralizada y caché Netwo
     await expect(submitBtn).toBeVisible()
     await submitBtn.click()
 
-    expect(interceptedUrl).toContain('https://wa.me/')
+    await expect.poll(() => interceptedUrl).toContain('https://wa.me/')
     const decoded = decodeURIComponent(interceptedUrl)
     const expectedDomain = SITE_URL.replace(/^https?:\/\//, '')
     expect(decoded).toContain(`_Pedido generado desde ${expectedDomain}_`)
   })
 
-  test('service worker v4: con offline tras una visita previa, la página carga desde caché', async ({
+  test('service worker v5: con offline tras una visita previa, la página carga desde caché', async ({
     page,
     context,
   }) => {
@@ -68,8 +68,8 @@ test.describe('Bloque 10 - Contenido, configuración centralizada y caché Netwo
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.register('/sw.js')
         await navigator.serviceWorker.ready
-        // Asegurar que el precache de la raíz esté listo
-        const cache = await caches.open('yarumo-cache-v4')
+        // Asegurar que el precache de la raíz esté listo en yarumo-cache-v5
+        const cache = await caches.open('yarumo-cache-v5')
         const existing = await cache.match('/')
         if (!existing) {
           const res = await fetch('/')

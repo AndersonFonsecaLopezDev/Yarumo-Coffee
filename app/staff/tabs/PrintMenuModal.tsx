@@ -1,13 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Image from 'next/image'
 import type { MenuItem, MenuCategory } from '../types'
 import { SITE_URL } from '@/lib/site-url'
 import { formatCop } from '@/lib/format'
-
-const emptySubscribe = () => () => {}
 
 type PrintMenuModalProps = {
   items: MenuItem[]
@@ -86,6 +84,7 @@ export default function PrintMenuModal({
   const [hideEmptyCategories, setHideEmptyCategories] = useState(true)
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('')
   const [isPreparing, setIsPreparing] = useState(false)
+  const [portalNode, setPortalNode] = useState<HTMLElement | null>(null)
 
   // Extraer dominio limpio desde SITE_URL para el pie y QR
   const displayDomain = useMemo(() => {
@@ -97,15 +96,25 @@ export default function PrintMenuModal({
     }
   }, [])
 
-  // Verificar renderizado en cliente sin llamar a setState en effect
-  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false)
-
-  // Limpieza de nodo al desmontar si queda vacío
+  // Crear y limpiar #print-root en useEffect (sin mutar el DOM en render)
   useEffect(() => {
+    let active = true
+    let node = document.getElementById('print-root')
+    let created = false
+    if (!node) {
+      node = document.createElement('div')
+      node.id = 'print-root'
+      document.body.appendChild(node)
+      created = true
+    }
+    const targetNode = node
+    void Promise.resolve().then(() => {
+      if (active) setPortalNode(targetNode)
+    })
     return () => {
-      const node = document.getElementById('print-root')
-      if (node && node.childNodes.length === 0 && node.parentNode) {
-        node.parentNode.removeChild(node)
+      active = false
+      if (created && targetNode.childNodes.length === 0 && targetNode.parentNode) {
+        targetNode.parentNode.removeChild(targetNode)
       }
     }
   }, [])
@@ -213,10 +222,10 @@ export default function PrintMenuModal({
         setQrCodeUrl(dataUrl)
       }
 
-      // 2. Pre-cargar logo de Yarumo
+      // 2. Pre-cargar logo actual del negocio
       await new Promise<void>((resolve) => {
         const img = new window.Image()
-        img.src = '/yarumo-logo.webp'
+        img.src = siteLogo || '/yarumo-logo.webp'
         if (img.complete) {
           resolve()
         } else {
@@ -234,14 +243,7 @@ export default function PrintMenuModal({
     }
   }
 
-  if (!isClient) return null
-
-  let portalNode = document.getElementById('print-root')
-  if (!portalNode) {
-    portalNode = document.createElement('div')
-    portalNode.id = 'print-root'
-    document.body.appendChild(portalNode)
-  }
+  if (!portalNode) return null
 
   const modalContent = (
     <div
@@ -492,7 +494,7 @@ export default function PrintMenuModal({
                 <tr>
                   <td className="print-paged-td">
                     {/* Cuadrícula de Categorías y Productos */}
-                    <main className="print-categories-grid">
+                    <div className="print-categories-grid">
                       {categorizedItems.map(({ category, items: catItems }) => (
                         <PrintCategorySection
                           key={category.id}
@@ -513,7 +515,7 @@ export default function PrintMenuModal({
                           showDescriptions={showDescriptions}
                         />
                       )}
-                    </main>
+                    </div>
                   </td>
                 </tr>
               </tbody>

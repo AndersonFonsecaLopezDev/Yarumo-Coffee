@@ -37,11 +37,11 @@ test.describe('Bloque 6 - Corrección del carrito, identificación por línea y 
       const firstMedia = page.locator('.item-media').first()
       await firstMedia.click()
 
-      const modalDialog = page.locator('.gallery-modal-dialog')
+      const modalDialog = page.locator('.gallery-modal-card')
       await expect(modalDialog).toBeVisible()
 
       // Escribir nota personalizada 1
-      const noteInput = page.locator('#modal-customer-notes')
+      const noteInput = page.locator('#gallery-barista-notes')
       await noteInput.fill('Sin azúcar, por favor')
 
       const addBtn = page.locator('#btn-modal-add-to-cart')

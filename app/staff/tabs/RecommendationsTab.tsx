@@ -12,15 +12,29 @@ type RecommendationsTabProps = {
   onRefresh: () => void
 }
 
+function getRecommendationStatusBadge(status: RecommendationItem['status']) {
+  switch (status) {
+    case 'published':
+      return { label: 'Visible', className: 'status-delivered' }
+    case 'pending':
+      return { label: 'Pendiente', className: 'status-pending' }
+    case 'hidden':
+    default:
+      return { label: 'Oculto', className: 'status-cancelled' }
+  }
+}
+
 export default function RecommendationsTab({
   recommendations,
   onRefresh,
 }: RecommendationsTabProps) {
   const [supabase] = useState(() => createClient())
   const [loadingId, setLoadingId] = useState<string | null>(null)
+  const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'hidden'>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'pending' | 'hidden'>('all')
   const [ratingFilter, setRatingFilter] = useState<string>('all')
+  const { confirm, ConfirmDialog } = useConfirm()
 
   const filteredRecommendations = useMemo(() => {
     const q = normalizeText(searchQuery)
@@ -39,14 +53,26 @@ export default function RecommendationsTab({
     })
   }, [recommendations, searchQuery, statusFilter, ratingFilter])
 
-  const { confirm, ConfirmDialog } = useConfirm()
-
   async function updateStatus(id: string, status: 'published' | 'hidden') {
     setLoadingId(id)
-    await supabase.from('recommendations').update({ status }).eq('id', id)
-    void revalidatePublicContent(['recommendations'])
-    setLoadingId(null)
-    onRefresh()
+    setError('')
+    try {
+      const { error: updErr } = await supabase
+        .from('recommendations')
+        .update({ status })
+        .eq('id', id)
+
+      if (updErr) {
+        setError('No se pudo actualizar la opinión: ' + updErr.message)
+        return
+      }
+      void revalidatePublicContent(['recommendations'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al actualizar la opinión.')
+    } finally {
+      setLoadingId(null)
+    }
   }
 
   async function removeRecommendation(id: string) {
@@ -57,11 +83,22 @@ export default function RecommendationsTab({
       danger: true,
     })
     if (!ok) return
+
     setLoadingId(id)
-    await supabase.from('recommendations').delete().eq('id', id)
-    void revalidatePublicContent(['recommendations'])
-    setLoadingId(null)
-    onRefresh()
+    setError('')
+    try {
+      const { error: delErr } = await supabase.from('recommendations').delete().eq('id', id)
+      if (delErr) {
+        setError('No se pudo eliminar la opinión: ' + delErr.message)
+        return
+      }
+      void revalidatePublicContent(['recommendations'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al eliminar la opinión.')
+    } finally {
+      setLoadingId(null)
+    }
   }
 
   return (
@@ -73,7 +110,12 @@ export default function RecommendationsTab({
         </div>
       </div>
 
-      {/* Barra de Filtros */}
+      {error && (
+        <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>
+          {error}
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 18, marginBottom: 14 }}>
         <input
           type="search"
@@ -82,14 +124,19 @@ export default function RecommendationsTab({
           onChange={(e) => setSearchQuery(e.target.value)}
           className="input"
           style={{ flex: 1, minWidth: 220 }}
+          aria-label="Buscar opiniones"
         />
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'published' | 'hidden')}
+          onChange={(e) =>
+            setStatusFilter(e.target.value as 'all' | 'published' | 'pending' | 'hidden')
+          }
           className="input"
-          style={{ minWidth: 140 }}
+          style={{ minWidth: 150 }}
+          aria-label="Filtrar por estado de opinión"
         >
           <option value="all">Todos los estados</option>
+          <option value="pending">Pendientes</option>
           <option value="published">Publicadas</option>
           <option value="hidden">Ocultas</option>
         </select>
@@ -98,6 +145,7 @@ export default function RecommendationsTab({
           onChange={(e) => setRatingFilter(e.target.value)}
           className="input"
           style={{ minWidth: 130 }}
+          aria-label="Filtrar por calificación"
         >
           <option value="all">Todas las estrellas</option>
           <option value="5">⭐⭐⭐⭐⭐ (5)</option>
@@ -115,67 +163,71 @@ export default function RecommendationsTab({
         {filteredRecommendations.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No se encontraron opiniones coincidentes.</p>
         ) : (
-          filteredRecommendations.map((rec) => (
-            <div
-              key={rec.id}
-              className="card"
-              style={{
-                padding: 18,
-                background: 'var(--surface-card)',
-                borderRadius: 14,
-                border: '1px solid var(--border)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 16,
-              }}
-            >
-              <div style={{ flex: 1, minWidth: 240 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <strong>{rec.name}</strong>
-                  {rec.table_number && <span className="badge">Mesa {rec.table_number}</span>}
-                  <span style={{ color: 'var(--orange)' }}>{'★'.repeat(rec.rating)}</span>
-                  <span className={`status-pill ${rec.status === 'published' ? 'status-delivered' : 'status-pending'}`}>
-                    {rec.status === 'published' ? 'Visible' : 'Oculto'}
-                  </span>
+          filteredRecommendations.map((rec) => {
+            const safeRating = Math.max(0, Math.min(5, Math.round(Number(rec.rating) || 0)))
+            const badge = getRecommendationStatusBadge(rec.status)
+            return (
+              <div
+                key={rec.id}
+                className="card"
+                style={{
+                  padding: 18,
+                  background: 'var(--surface-card)',
+                  borderRadius: 14,
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 16,
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 240 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <strong>{rec.name}</strong>
+                    {rec.table_number && <span className="badge">Mesa {rec.table_number}</span>}
+                    <span style={{ color: 'var(--orange)' }} aria-label={`${safeRating} de 5 estrellas`}>
+                      {'★'.repeat(safeRating)}
+                    </span>
+                    <span className={`status-pill ${badge.className}`}>{badge.label}</span>
+                  </div>
+                  <p style={{ margin: '8px 0 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                    {rec.comment}
+                  </p>
                 </div>
-                <p style={{ margin: '8px 0 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                  {rec.comment}
-                </p>
-              </div>
 
-              <div style={{ display: 'flex', gap: 8 }}>
-                {rec.status === 'published' ? (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {rec.status === 'published' ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      disabled={loadingId === rec.id}
+                      onClick={() => void updateStatus(rec.id, 'hidden')}
+                    >
+                      Ocultar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={loadingId === rec.id}
+                      onClick={() => void updateStatus(rec.id, 'published')}
+                    >
+                      Publicar
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline"
+                    className="btn btn-sm btn-danger"
                     disabled={loadingId === rec.id}
-                    onClick={() => updateStatus(rec.id, 'hidden')}
+                    onClick={() => void removeRecommendation(rec.id)}
                   >
-                    Ocultar
+                    Eliminar
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    disabled={loadingId === rec.id}
-                    onClick={() => updateStatus(rec.id, 'published')}
-                  >
-                    Publicar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-sm btn-danger"
-                  disabled={loadingId === rec.id}
-                  onClick={() => removeRecommendation(rec.id)}
-                >
-                  Eliminar
-                </button>
+                </div>
               </div>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
       <ConfirmDialog />

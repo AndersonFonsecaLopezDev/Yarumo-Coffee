@@ -101,15 +101,19 @@ export default function DailySalesReport({
   )
 
   useEffect(() => {
-    void fetchSales(selectedDate)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) void fetchSales(selectedDate)
+    })
+    return () => {
+      active = false
+    }
   }, [selectedDate, refreshSignal, fetchSales])
 
   // Gestionar nodo portal #print-root limpiamente dentro de useEffect (sin mutar DOM en render)
   useEffect(() => {
-    if (!showPrintPreview) {
-      setPortalNode(null)
-      return
-    }
+    if (!showPrintPreview) return
+    let active = true
     let node = document.getElementById('print-root')
     let created = false
     if (!node) {
@@ -118,7 +122,10 @@ export default function DailySalesReport({
       document.body.appendChild(node)
       created = true
     }
-    setPortalNode(node)
+    const targetNode = node
+    void Promise.resolve().then(() => {
+      if (active) setPortalNode(targetNode)
+    })
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') setShowPrintPreview(false)
@@ -126,9 +133,10 @@ export default function DailySalesReport({
     window.addEventListener('keydown', onKeyDown)
 
     return () => {
+      active = false
       window.removeEventListener('keydown', onKeyDown)
-      if (created && node && node.parentNode && node.childNodes.length === 0) {
-        node.parentNode.removeChild(node)
+      if (created && targetNode.parentNode && targetNode.childNodes.length === 0) {
+        targetNode.parentNode.removeChild(targetNode)
       }
     }
   }, [showPrintPreview])

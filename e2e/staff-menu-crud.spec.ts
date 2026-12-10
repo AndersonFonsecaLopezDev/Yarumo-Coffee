@@ -14,21 +14,30 @@ test.describe('Staff: login y creación de producto', () => {
 
     await page.locator('#staff-email').fill(email!)
     await page.locator('#staff-password').fill(password!)
-    await page.getByRole('button', { name: 'Entrar al panel' }).click()
+    await page.locator('.login-submit-button').click()
 
-    await expect(page.getByRole('button', { name: /^Pedidos/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Solicitudes/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Categorías/ })).toBeVisible()
+    await expect(page.getByRole('tab', { name: /Actividad/i })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('tab', { name: /Categorías/i })).toBeVisible()
 
-    await page.getByRole('button', { name: /^Menú/ }).click()
-    await page.getByRole('button', { name: '+ Nuevo producto' }).click()
+    await page.getByRole('tab', { name: /Menú/i }).click()
 
     const productName = `Producto E2E ${Date.now()}`
-    await page.locator('#menu-name').fill(productName)
-    await page.locator('#menu-price').fill('9000')
+    try {
+      await page.locator('#menu-name').fill(productName)
+      await page.locator('#menu-price').fill('9000')
+      await page.getByRole('button', { name: /Crear Producto|Guardar cambios/i }).click()
 
-    await page.getByRole('button', { name: 'Guardar producto' }).click()
-
-    await expect(page.getByText(productName)).toBeVisible()
+      await expect(page.getByText(productName)).toBeVisible({ timeout: 10000 })
+    } finally {
+      // Limpieza del producto creado en la prueba
+      const card = page.locator('.card', { hasText: productName }).first()
+      if (await card.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await card.getByRole('button', { name: 'Eliminar' }).click()
+        const confirmBtn = page.locator('.confirm-btn-danger, .confirm-modal-actions .btn-danger')
+        if (await confirmBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await confirmBtn.click()
+        }
+      }
+    }
   })
 })

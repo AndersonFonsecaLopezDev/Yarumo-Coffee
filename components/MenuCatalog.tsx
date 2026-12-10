@@ -396,11 +396,13 @@ export default function MenuCatalog({
     [supabase],
   )
 
+  const activeTableId = table?.id ?? null
+
   const handleOrdersRefresh = useCallback(() => {
-    if (table?.id && mesaToken) {
-      void fetchTableOrders(table.id, mesaToken)
+    if (activeTableId && mesaToken) {
+      void fetchTableOrders(activeTableId, mesaToken)
     }
-  }, [table?.id, mesaToken, fetchTableOrders])
+  }, [activeTableId, mesaToken, fetchTableOrders])
 
   useEffect(() => {
     let active = true

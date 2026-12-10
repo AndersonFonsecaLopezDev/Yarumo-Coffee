@@ -6,6 +6,8 @@ import type { Promotion, MenuItem, PromotionForm } from '../types'
 import { createClient } from '@/lib/supabase/client'
 import { revalidatePublicContent } from '@/app/actions/revalidate'
 import { normalizeText } from '@/lib/filters'
+import { formatCop } from '@/lib/format'
+import { isSafeNextImageUrl, validateImageUploadFile } from '@/lib/validation'
 import { useConfirm } from '@/components/ConfirmModal'
 
 type PromotionsTabProps = {
@@ -17,6 +19,7 @@ type PromotionsTabProps = {
 function toLocalDatetimeInput(isoString?: string | null) {
   if (!isoString) return ''
   const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
@@ -41,12 +44,14 @@ export default function PromotionsTab({
   onRefresh,
 }: PromotionsTabProps) {
   const [supabase] = useState(() => createClient())
+  const { confirm, ConfirmDialog } = useConfirm()
   const [editingPromotion, setEditingPromotion] = useState<Promotion | null>(null)
-  const [form, setForm] = useState<PromotionForm>({
+  const [form, setForm] = useState<PromotionForm>(() => ({
     ...blankPromotionForm,
     starts_at: toLocalDatetimeInput(new Date().toISOString()),
-  })
+  }))
   const [imageFile, setImageFile] = useState<File | null>(null)
+  const [fileInputKey, setFileInputKey] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -72,6 +77,7 @@ export default function PromotionsTab({
   function editPromo(promo: Promotion) {
     setEditingPromotion(promo)
     setImageFile(null)
+    setFileInputKey((k) => k + 1)
     setForm({
       title: promo.title,
       title_en: promo.title_en || '',
@@ -90,6 +96,7 @@ export default function PromotionsTab({
   function newPromo() {
     setEditingPromotion(null)
     setImageFile(null)
+    setFileInputKey((k) => k + 1)
     setForm({
       ...blankPromotionForm,
       starts_at: toLocalDatetimeInput(new Date().toISOString()),
@@ -102,59 +109,82 @@ export default function PromotionsTab({
       setError('El título de la promoción es obligatorio.')
       return
     }
+
+    const startDate = form.starts_at ? new Date(form.starts_at) : new Date()
+    if (Number.isNaN(startDate.getTime())) {
+      setError('La fecha de inicio no es válida.')
+      return
+    }
+    const endDate = form.ends_at ? new Date(form.ends_at) : null
+    if (endDate && Number.isNaN(endDate.getTime())) {
+      setError('La fecha de fin no es válida.')
+      return
+    }
+    if (endDate && endDate.getTime() <= startDate.getTime()) {
+      setError('La fecha de fin debe ser posterior a la fecha de inicio.')
+      return
+    }
+
+    const rawImageUrl = form.image_url.trim()
+    if (!imageFile && rawImageUrl && !isSafeNextImageUrl(rawImageUrl)) {
+      setError('La URL de la imagen debe ser una ruta local (/) o una URL HTTPS/HTTP válida.')
+      return
+    }
+
     setError('')
     setSaving(true)
 
-    let imageUrl = form.image_url.trim() || null
+    try {
+      let imageUrl = rawImageUrl || null
 
-    if (imageFile) {
-      if (!imageFile.type.startsWith('image/') || imageFile.size > 5 * 1024 * 1024) {
-        setSaving(false)
-        setError('Las imágenes deben ser JPG, PNG o WebP y pesar máximo 5 MB.')
+      if (imageFile) {
+        const validation = validateImageUploadFile(imageFile)
+        if (!validation.ok) {
+          setError(validation.error)
+          return
+        }
+        const path = `promo-${crypto.randomUUID()}.${validation.ext}`
+        const upload = await supabase.storage
+          .from('menu-images')
+          .upload(path, imageFile, { cacheControl: '31536000', contentType: imageFile.type, upsert: false })
+        if (upload.error) {
+          setError('No se pudo cargar la imagen de la promoción: ' + upload.error.message)
+          return
+        }
+        imageUrl = supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
+      }
+
+      const payload = {
+        title: form.title.trim(),
+        title_en: form.title_en?.trim() || null,
+        description: form.description.trim(),
+        description_en: form.description_en?.trim() || null,
+        badge_text: form.badge_text.trim() || null,
+        image_url: imageUrl,
+        linked_menu_item_id: form.linked_menu_item_id || null,
+        starts_at: startDate.toISOString(),
+        ends_at: endDate ? endDate.toISOString() : null,
+        active: form.active,
+        sort_order: Number(form.sort_order) || 0,
+      }
+
+      const res = editingPromotion
+        ? await supabase.from('promotions').update(payload).eq('id', editingPromotion.id)
+        : await supabase.from('promotions').insert(payload)
+
+      if (res.error) {
+        setError('No se pudo guardar la promoción: ' + res.error.message)
         return
       }
-      const extension = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg'
-      const path = `promo-${crypto.randomUUID()}.${extension}`
-      const upload = await supabase.storage
-        .from('menu-images')
-        .upload(path, imageFile, { cacheControl: '31536000', contentType: imageFile.type, upsert: false })
-      if (upload.error) {
-        setSaving(false)
-        setError('No se pudo cargar la imagen de la promoción: ' + upload.error.message)
-        return
-      }
-      imageUrl = supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
+      newPromo()
+      void revalidatePublicContent(['promotions'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al guardar la promoción.')
+    } finally {
+      setSaving(false)
     }
-
-    const payload = {
-      title: form.title.trim(),
-      title_en: form.title_en?.trim() || null,
-      description: form.description.trim(),
-      description_en: form.description_en?.trim() || null,
-      badge_text: form.badge_text.trim() || null,
-      image_url: imageUrl,
-      linked_menu_item_id: form.linked_menu_item_id || null,
-      starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : new Date().toISOString(),
-      ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : null,
-      active: form.active,
-      sort_order: Number(form.sort_order) || 0,
-    }
-
-    const res = editingPromotion
-      ? await supabase.from('promotions').update(payload).eq('id', editingPromotion.id)
-      : await supabase.from('promotions').insert(payload)
-
-    setSaving(false)
-    if (res.error) {
-      setError('No se pudo guardar la promoción: ' + res.error.message)
-      return
-    }
-    newPromo()
-    void revalidatePublicContent(['promotions'])
-    onRefresh()
   }
-
-  const { confirm, ConfirmDialog } = useConfirm()
 
   async function removePromotion(promo: Promotion) {
     const ok = await confirm({
@@ -164,9 +194,21 @@ export default function PromotionsTab({
       danger: true,
     })
     if (!ok) return
-    await supabase.from('promotions').delete().eq('id', promo.id)
-    void revalidatePublicContent(['promotions'])
-    onRefresh()
+    setError('')
+    try {
+      const { error: delErr } = await supabase.from('promotions').delete().eq('id', promo.id)
+      if (delErr) {
+        setError('No se pudo eliminar la promoción: ' + delErr.message)
+        return
+      }
+      if (editingPromotion?.id === promo.id) {
+        newPromo()
+      }
+      void revalidatePublicContent(['promotions'])
+      onRefresh()
+    } catch {
+      setError('Error de conexión al eliminar la promoción.')
+    }
   }
 
   return (
@@ -178,7 +220,7 @@ export default function PromotionsTab({
         </div>
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
 
       <div className="staff-two-column-layout">
         {/* Formulario */}
@@ -282,7 +324,7 @@ export default function PromotionsTab({
                 <option value="">-- Ninguno (solo informativo) --</option>
                 {items.map((it) => (
                   <option key={it.id} value={it.id}>
-                    {it.name} (${it.price_cop.toLocaleString('es-CO')})
+                    {it.name} ({formatCop(it.price_cop)})
                   </option>
                 ))}
               </select>
@@ -303,8 +345,9 @@ export default function PromotionsTab({
             <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>Imagen de la Promoción (Archivo o URL)</label>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               <input
+                key={fileInputKey}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/avif"
                 className="promo-file-input"
                 onChange={(e) => setImageFile(e.target.files?.[0] || null)}
               />

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { loginStaffIfNeeded, mockStaffSession } from './helpers/staff-mocks'
 
 const staffEmail = process.env.E2E_STAFF_EMAIL
 const staffPassword = process.env.E2E_STAFF_PASSWORD
@@ -58,75 +59,15 @@ test.describe('Sistema de Diseño, Iconografía y Modales Accesibles', () => {
 
   test('el panel de staff abre el modal de confirmación accesible y responde a ESC', async ({ page }) => {
     if (!staffEmail || !staffPassword) {
-      await page.route(/.*\/auth\/v1\/token.*/, async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            access_token: 'fake-jwt-token',
-            token_type: 'bearer',
-            expires_in: 3600,
-            refresh_token: 'fake-refresh-token',
-            user: { id: '00000000-0000-0000-0000-000000000001', email: 'barista@yarumocoffee.com' },
-          }),
-        })
-      })
-
-      await page.route(/.*\/auth\/v1\/user.*/, async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            id: '00000000-0000-0000-0000-000000000001',
-            email: 'barista@yarumocoffee.com',
-          }),
-        })
-      })
-
-      await page.route(/.*\/rest\/v1\/rpc\/get_my_role.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify('manager') })
-      })
-
-      await page.route(/.*\/rest\/v1\/menu_categories.*/, async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            { id: 'cat-test', name: 'Bebidas Especiales', slug: 'bebidas-especiales', icon: '☕', sort_order: 1, active: true },
-          ]),
-        })
-      })
-
-      await page.route(/.*\/rest\/v1\/menu_items.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      })
-      await page.route(/.*\/rest\/v1\/cafe_tables.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      })
-      await page.route(/.*\/rest\/v1\/service_requests.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      })
-      await page.route(/.*\/rest\/v1\/order_requests.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      })
-      await page.route(/.*\/rest\/v1\/promotions.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-      })
-      await page.route(/.*\/rest\/v1\/recommendations.*/, async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      await mockStaffSession(page, {
+        categories: [
+          { id: 'cat-test', name: 'Bebidas Especiales', slug: 'bebidas-especiales', icon: '☕', sort_order: 1, active: true },
+        ],
       })
     }
 
     await page.goto('/staff?tab=categories')
-
-    // Si aparece login modal, iniciar sesión
-    const emailInput = page.locator('input[type="email"]')
-    if (await emailInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await emailInput.fill(staffEmail || 'barista@yarumocoffee.com')
-      await page.locator('input[type="password"]').fill(staffPassword || 'password123')
-      await page.locator('button[type="submit"]').click()
-      await page.waitForLoadState('networkidle')
-    }
+    await loginStaffIfNeeded(page, staffEmail || 'barista@yarumocoffee.com', staffPassword || 'password123')
 
     // Ir a pestaña categorías
     const catTabBtn = page.locator('button[data-tab="categories"]')

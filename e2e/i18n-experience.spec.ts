@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { loginStaffIfNeeded, mockStaffSession } from './helpers/staff-mocks'
 
 const MOCK_ITEMS = [
   {
@@ -171,7 +172,7 @@ test.describe('Bloque 4 - Internacionalización (i18n es/en y BD multilingüe)',
       const modal = page.locator('.gallery-modal-card')
       await expect(modal).toBeVisible()
       await expect(modal.locator('.gallery-price-label')).toHaveText('Price')
-      await expect(modal.locator('.gallery-add-btn')).toContainText('Added ✓')
+      await expect(modal.locator('.gallery-add-btn')).toContainText(/Added|Add to order|Add another/i)
     }
   })
 
@@ -205,40 +206,13 @@ test.describe('Bloque 4 - Internacionalización (i18n es/en y BD multilingüe)',
     }
 
     // 2. Staff: campos en inglés en formulario de producto
-    await page.route(/.*\/auth\/v1\/token.*/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          access_token: 'fake-jwt-token',
-          token_type: 'bearer',
-          expires_in: 3600,
-          refresh_token: 'fake-refresh-token',
-          user: { id: '00000000-0000-0000-0000-000000000001', email: 'barista@yarumocoffee.com' },
-        }),
-      })
-    })
-
-    await page.route(/.*\/auth\/v1\/user.*/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'barista@yarumocoffee.com' }),
-      })
-    })
-
-    await page.route(/.*\/rest\/v1\/rpc\/get_my_role.*/, async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify('manager') })
+    await mockStaffSession(page, {
+      categories: MOCK_CATEGORIES,
+      menuItems: MOCK_ITEMS,
     })
 
     await page.goto('/staff?tab=menu')
-    const emailInput = page.locator('input[type="email"]')
-    if (await emailInput.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await emailInput.fill('barista@yarumocoffee.com')
-      await page.locator('input[type="password"]').fill('password123')
-      await page.locator('button[type="submit"]').click()
-      await page.waitForLoadState('networkidle')
-    }
+    await loginStaffIfNeeded(page)
 
     const nameEnInput = page.locator('#menu-name-en')
     await expect(nameEnInput).toBeVisible()

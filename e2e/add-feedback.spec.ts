@@ -10,10 +10,10 @@ test.describe('Add to Cart Feedback & Note Reset', () => {
 
     await firstMedia.click()
 
-    const modalDialog = page.locator('.gallery-modal-dialog')
+    const modalDialog = page.locator('.gallery-modal-card')
     await expect(modalDialog).toBeVisible({ timeout: 5000 })
 
-    const noteInput = page.locator('#modal-customer-notes')
+    const noteInput = page.locator('#gallery-barista-notes')
     await expect(noteInput).toBeVisible()
     await noteInput.fill('Sin azúcar y con leche de avena')
 
@@ -24,7 +24,7 @@ test.describe('Add to Cart Feedback & Note Reset', () => {
     await expect(addBtn).toContainText(/Agregado|Added/i)
 
     // 2. Banner de instrucción al barista visible
-    const baristaFeedback = page.locator('.gallery-notes-feedback')
+    const baristaFeedback = page.locator('.gallery-barista-saved-notice')
     await expect(baristaFeedback).toBeVisible()
 
     // 3. El campo de notas se limpia tras agregar

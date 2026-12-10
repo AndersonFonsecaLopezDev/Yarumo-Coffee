@@ -328,7 +328,7 @@ export default function OrderCart({
     const opened = window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
     if (!opened) {
       // Fallback cuando el navegador bloquea popups en móvil: navegar en la misma pestaña sin perder el pedido
-      window.location.href = whatsappUrl
+      window.location.assign(whatsappUrl)
     }
 
     onClearCart()
