@@ -115,6 +115,15 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 5. Estrategia por tipo de recurso:
+  const is3dModelAsset =
+    url.pathname.endsWith('.glb') ||
+    url.pathname.endsWith('.usdz') ||
+    url.pathname.includes('/storage/v1/object/public/product-models/')
+
+  if (is3dModelAsset) {
+    return
+  }
+
   const isImageAsset =
     (isSameOrigin &&
       (url.pathname.endsWith('.webp') ||

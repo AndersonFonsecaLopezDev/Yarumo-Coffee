@@ -12,7 +12,7 @@ import type {
   MenuItemOptionGroup,
 } from '@/lib/types'
 import { createClient } from '@/lib/supabase/client'
-import { CategoryIcon, SearchIcon } from '@/components/icons/CategoryIcons'
+import { ArCubeIcon, CategoryIcon, SearchIcon } from '@/components/icons/CategoryIcons'
 import { ProductPlaceholder } from '@/components/ProductPlaceholder'
 import { useI18n } from '@/lib/i18n'
 import { normalizeText } from '@/lib/filters'
@@ -22,6 +22,7 @@ export type { MenuItem, MenuCategory, CartItem, MenuItemOptionChoice, MenuItemOp
 
 const OrderCart = dynamic(() => import('./OrderCart'), { ssr: false })
 const GalleryModal = dynamic(() => import('./GalleryModal'), { ssr: false })
+const ProductArModal = dynamic(() => import('./ProductArModal'), { ssr: false })
 const CustomerOrderTracker = dynamic(() => import('./CustomerOrderTracker'), { ssr: false })
 
 type MenuCatalogProps = {
@@ -168,6 +169,7 @@ export default function MenuCatalog({
     }
     return null
   })
+  const [arItem, setArItem] = useState<MenuItem | null>(null)
   const [deepLinkNotice, setDeepLinkNotice] = useState<string>('')
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set())
   const [cart, setCart] = useState<CartItem[]>([])
@@ -931,6 +933,20 @@ export default function MenuCatalog({
                         </p>
                       )}
 
+                      {item.model_glb_url && (
+                        <div className="item-ar-row">
+                          <button
+                            type="button"
+                            className="item-ar-btn"
+                            onClick={() => setArItem(item)}
+                            aria-label={`${t('ar_btn_view_on_table_aria_prefix')} ${displayName}`}
+                          >
+                            <ArCubeIcon size={15} />
+                            <span>{t('ar_btn_view_on_table')}</span>
+                          </button>
+                        </div>
+                      )}
+
                       <div className="item-footer">
                         <span className="item-price">{formatCop(item.price_cop)}</span>
 
@@ -1024,7 +1040,19 @@ export default function MenuCatalog({
             addToCart(it, notes, extra, choiceIds, choices)
           }
           onUpdateQuantity={(delta) => updateCartQuantityByProduct(galleryItem.id, delta)}
+          onOpenAr={(it) => {
+            setGalleryItem(null)
+            setArItem(it)
+          }}
           onClose={() => setGalleryItem(null)}
+        />
+      )}
+
+      {arItem && (
+        <ProductArModal
+          key={arItem.id}
+          item={arItem}
+          onClose={() => setArItem(null)}
         />
       )}
 

@@ -139,6 +139,21 @@ const esTranslations = {
   modal_opt_choose_one: 'Elige 1 opción',
   share_product_text_prefix: '¡Mira este café de Yarumo Coffee!',
 
+  // AR / 3D Viewer ("Ver en tu mesa")
+  ar_btn_view_on_table: 'Ver en tu mesa',
+  ar_btn_view_on_table_aria_prefix: 'Ver en 3D y realidad aumentada:',
+  ar_modal_eyebrow: 'Vista 3D · Escala real',
+  ar_modal_close_aria: 'Cerrar visor 3D',
+  ar_loading_label: 'Cargando modelo 3D…',
+  ar_interact_hint: 'Arrastra para girar · Pellizca para acercar',
+  ar_tutorial_line: 'Apunta a tu mesa y mueve el celular para detectar la superficie',
+  ar_launch_btn: 'Ver en tu mesa',
+  ar_desktop_fallback: 'Abre esta página desde tu celular para verlo en tu mesa',
+  ar_error_title: 'No pudimos cargar el modelo 3D',
+  ar_error_desc: 'Puedes ver la fotografía real del producto mientras tanto o intentar nuevamente.',
+  ar_retry_btn: 'Reintentar',
+  ar_alt_prefix: 'Modelo 3D a escala real de',
+
   // Order Cart
   cart_title: 'Tu Pedido',
   cart_title_table: 'Tu Pedido en Mesa',
@@ -421,6 +436,21 @@ const enTranslations: Record<TranslationKey, string> = {
   modal_opt_max_prefix: 'Choose up to',
   modal_opt_choose_one: 'Choose 1 option',
   share_product_text_prefix: 'Check out this specialty coffee from Yarumo Coffee!',
+
+  // AR / 3D Viewer ("View on your table")
+  ar_btn_view_on_table: 'View on your table',
+  ar_btn_view_on_table_aria_prefix: 'View in 3D and augmented reality:',
+  ar_modal_eyebrow: '3D View · True scale',
+  ar_modal_close_aria: 'Close 3D viewer',
+  ar_loading_label: 'Loading 3D model…',
+  ar_interact_hint: 'Drag to rotate · Pinch to zoom',
+  ar_tutorial_line: 'Point at your table and move your phone to detect the surface',
+  ar_launch_btn: 'View on your table',
+  ar_desktop_fallback: 'Open this page on your phone to view it on your table',
+  ar_error_title: 'Could not load the 3D model',
+  ar_error_desc: 'You can view the product photo in the meantime or try again.',
+  ar_retry_btn: 'Try again',
+  ar_alt_prefix: 'True-scale 3D model of',
 
   // Order Cart
   cart_title: 'Your Order',

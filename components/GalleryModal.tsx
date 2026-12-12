@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import Image from 'next/image'
 import type { MenuItem, MenuItemOptionChoice, MenuItemOptionGroup } from '@/lib/types'
 import { ProductPlaceholder } from '@/components/ProductPlaceholder'
-import { WhatsAppIcon } from '@/components/icons/CategoryIcons'
+import { ArCubeIcon, WhatsAppIcon } from '@/components/icons/CategoryIcons'
 import { useI18n } from '@/lib/i18n'
 import { useScrollLock } from '@/lib/use-scroll-lock'
 import { formatCop } from '@/lib/format'
@@ -20,6 +20,7 @@ type GalleryModalProps = {
     choices?: MenuItemOptionChoice[],
   ) => void
   onUpdateQuantity?: (delta: number) => void
+  onOpenAr?: (item: MenuItem) => void
   onClose: () => void
 }
 
@@ -28,6 +29,7 @@ export default function GalleryModal({
   cartQty = 0,
   onAddToCart,
   onUpdateQuantity,
+  onOpenAr,
   onClose,
 }: GalleryModalProps) {
   const { t, language } = useI18n()
@@ -310,6 +312,18 @@ export default function GalleryModal({
           </div>
 
           {displayDesc && <p className="gallery-description">{displayDesc}</p>}
+
+          {item.model_glb_url && onOpenAr && (
+            <button
+              type="button"
+              className="gallery-ar-btn"
+              onClick={() => onOpenAr(item)}
+              aria-label={`${t('ar_btn_view_on_table_aria_prefix')} ${displayName}`}
+            >
+              <ArCubeIcon size={17} />
+              <span>{t('ar_btn_view_on_table')}</span>
+            </button>
+          )}
 
           {optionValidationError && (
             <div className="admin-error" role="alert" style={{ marginTop: 12 }}>
