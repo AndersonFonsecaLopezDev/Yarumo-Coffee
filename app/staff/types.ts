@@ -85,6 +85,9 @@ export type MenuForm = {
   image_url: string
   gallery_urls: string
   tags?: string
+  model_glb_url?: string
+  model_usdz_url?: string
+  model_poster_url?: string
 }
 
 export type CategoryForm = {

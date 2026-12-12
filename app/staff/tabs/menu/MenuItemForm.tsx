@@ -11,6 +11,10 @@ type MenuItemFormProps = {
   error: string
   imageFile: File | null
   setImageFile: (f: File | null) => void
+  glbFile: File | null
+  setGlbFile: (f: File | null) => void
+  usdzFile: File | null
+  setUsdzFile: (f: File | null) => void
   onSave: (e: React.FormEvent) => void
   onCancel: () => void
 }
@@ -24,6 +28,10 @@ export default function MenuItemForm({
   error,
   imageFile,
   setImageFile,
+  glbFile,
+  setGlbFile,
+  usdzFile,
+  setUsdzFile,
   onSave,
   onCancel,
 }: MenuItemFormProps) {
@@ -214,6 +222,87 @@ export default function MenuItemForm({
           className="input"
         />
       </div>
+
+      <details style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700 }}>
+          Realidad Aumentada 3D (&quot;Ver en tu mesa&quot;) — Opcional
+        </summary>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+          <div>
+            <label htmlFor="menu-model-glb" style={{ display: 'block', fontSize: '0.82rem', marginBottom: 4 }}>
+              Modelo 3D (.glb · máx. 3 MB, ideal &lt; 1.5 MB)
+            </label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                key={glbFile ? glbFile.name : 'no-glb'}
+                id="menu-model-glb"
+                type="file"
+                accept=".glb,model/gltf-binary"
+                onChange={(e) => setGlbFile(e.target.files?.[0] || null)}
+                className="input input-sm"
+                style={{ flex: 1 }}
+              />
+              <input
+                type="text"
+                placeholder="https://*.supabase.co/.../modelo.glb o /models/..."
+                value={form.model_glb_url || ''}
+                onChange={(e) => setForm({ ...form, model_glb_url: e.target.value })}
+                className="input input-sm"
+                style={{ flex: 1 }}
+              />
+            </div>
+            {glbFile && (
+              <small style={{ display: 'block', marginTop: 4, color: 'var(--brand-gold, #cca463)' }}>
+                GLB seleccionado: {glbFile.name} ({(glbFile.size / (1024 * 1024)).toFixed(2)} MB)
+              </small>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="menu-model-usdz" style={{ display: 'block', fontSize: '0.82rem', marginBottom: 4 }}>
+              Modelo iOS AR Quick Look (.usdz · opcional, máx. 5 MB)
+            </label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                key={usdzFile ? usdzFile.name : 'no-usdz'}
+                id="menu-model-usdz"
+                type="file"
+                accept=".usdz,model/vnd.usdz+zip"
+                onChange={(e) => setUsdzFile(e.target.files?.[0] || null)}
+                className="input input-sm"
+                style={{ flex: 1 }}
+              />
+              <input
+                type="text"
+                placeholder="https://*.supabase.co/.../modelo.usdz"
+                value={form.model_usdz_url || ''}
+                onChange={(e) => setForm({ ...form, model_usdz_url: e.target.value })}
+                className="input input-sm"
+                style={{ flex: 1 }}
+              />
+            </div>
+            {usdzFile && (
+              <small style={{ display: 'block', marginTop: 4, color: 'var(--brand-gold, #cca463)' }}>
+                USDZ seleccionado: {usdzFile.name} ({(usdzFile.size / (1024 * 1024)).toFixed(2)} MB)
+              </small>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="menu-model-poster" style={{ display: 'block', fontSize: '0.82rem', marginBottom: 4 }}>
+              Póster de carga 3D (opcional; usa la foto principal si se deja vacío)
+            </label>
+            <input
+              id="menu-model-poster"
+              type="text"
+              placeholder="https://*.supabase.co/storage/v1/object/public/..."
+              value={form.model_poster_url || ''}
+              onChange={(e) => setForm({ ...form, model_poster_url: e.target.value })}
+              className="input input-sm"
+            />
+          </div>
+        </div>
+      </details>
 
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem' }}>
         <input

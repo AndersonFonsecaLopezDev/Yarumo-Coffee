@@ -7,7 +7,12 @@ import { createClient } from '@/lib/supabase/client'
 import { revalidatePublicContent } from '@/app/actions/revalidate'
 import { normalizeText, useUrlFilters, useDebouncedValue } from '@/lib/filters'
 import { formatCop } from '@/lib/format'
-import { isSafeNextImageUrl, validateImageUploadFile } from '@/lib/validation'
+import {
+  isSafeModelUrl,
+  isSafeNextImageUrl,
+  validateImageUploadFile,
+  validateModelUploadFile,
+} from '@/lib/validation'
 import PrintMenuModal from './PrintMenuModal'
 import MenuItemOptionsModal from './MenuItemOptionsModal'
 import { useConfirm } from '@/components/ConfirmModal'
@@ -37,6 +42,9 @@ const blankMenuForm: MenuForm = {
   image_url: '',
   gallery_urls: '',
   tags: '',
+  model_glb_url: '',
+  model_usdz_url: '',
+  model_poster_url: '',
 }
 
 const defaultFilters = {
@@ -66,6 +74,8 @@ export default function MenuTab({
     category_id: categories[0]?.id || undefined,
   }))
   const [imageFile, setImageFile] = useState<File | null>(null)
+  const [glbFile, setGlbFile] = useState<File | null>(null)
+  const [usdzFile, setUsdzFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [showPrintModal, setShowPrintModal] = useState(false)
@@ -91,6 +101,8 @@ export default function MenuTab({
   function editItem(item: MenuItem) {
     setEditing(item)
     setImageFile(null)
+    setGlbFile(null)
+    setUsdzFile(null)
     setForm({
       name: item.name,
       slug: item.slug || '',
@@ -105,6 +117,9 @@ export default function MenuTab({
       tags: (item.tags || []).join(', '),
       name_en: item.name_en || '',
       description_en: item.description_en || '',
+      model_glb_url: item.model_glb_url || '',
+      model_usdz_url: item.model_usdz_url || '',
+      model_poster_url: item.model_poster_url || '',
     })
   }
 
@@ -116,6 +131,8 @@ export default function MenuTab({
       category_id: categories[0]?.id || undefined,
     })
     setImageFile(null)
+    setGlbFile(null)
+    setUsdzFile(null)
   }
 
   async function saveItem(e: React.FormEvent) {
@@ -137,11 +154,29 @@ export default function MenuTab({
       setError('Todas las URLs de la galería deben ser rutas locales (/) o URLs HTTPS/HTTP válidas.')
       return
     }
+    const rawGlbUrl = (form.model_glb_url || '').trim()
+    const rawUsdzUrl = (form.model_usdz_url || '').trim()
+    const rawPosterUrl = (form.model_poster_url || '').trim()
+    if (!glbFile && rawGlbUrl && !isSafeModelUrl(rawGlbUrl)) {
+      setError('La URL del modelo .glb debe ser una ruta local (/) o una URL HTTPS válida.')
+      return
+    }
+    if (!usdzFile && rawUsdzUrl && !isSafeModelUrl(rawUsdzUrl)) {
+      setError('La URL del modelo .usdz debe ser una ruta local (/) o una URL HTTPS válida.')
+      return
+    }
+    if (rawPosterUrl && !isSafeNextImageUrl(rawPosterUrl)) {
+      setError('La URL del póster 3D debe ser una ruta local (/) o una URL de Supabase Storage.')
+      return
+    }
 
     setSaving(true)
     setError('')
     try {
       let imageUrl = rawImageUrl || null
+      let modelGlbUrl = rawGlbUrl || null
+      let modelUsdzUrl = rawUsdzUrl || null
+      const modelPosterUrl = rawPosterUrl || null
 
       if (imageFile) {
         const validation = validateImageUploadFile(imageFile)
@@ -158,6 +193,48 @@ export default function MenuTab({
           return
         }
         imageUrl = supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
+      }
+
+      if (glbFile) {
+        const validation = validateModelUploadFile(glbFile, 'glb')
+        if (!validation.ok) {
+          setError(validation.error)
+          return
+        }
+        const path = `${crypto.randomUUID()}.${validation.ext}`
+        const upload = await supabase.storage
+          .from('product-models')
+          .upload(path, glbFile, {
+            cacheControl: '31536000',
+            contentType: validation.contentType,
+            upsert: false,
+          })
+        if (upload.error) {
+          setError('No se pudo subir el modelo .glb. Verifica el bucket product-models en Supabase.')
+          return
+        }
+        modelGlbUrl = supabase.storage.from('product-models').getPublicUrl(path).data.publicUrl
+      }
+
+      if (usdzFile) {
+        const validation = validateModelUploadFile(usdzFile, 'usdz')
+        if (!validation.ok) {
+          setError(validation.error)
+          return
+        }
+        const path = `${crypto.randomUUID()}.${validation.ext}`
+        const upload = await supabase.storage
+          .from('product-models')
+          .upload(path, usdzFile, {
+            cacheControl: '31536000',
+            contentType: validation.contentType,
+            upsert: false,
+          })
+        if (upload.error) {
+          setError('No se pudo subir el modelo .usdz. Verifica el bucket product-models en Supabase.')
+          return
+        }
+        modelUsdzUrl = supabase.storage.from('product-models').getPublicUrl(path).data.publicUrl
       }
 
       const matchedCategory = categories.find(
@@ -187,6 +264,9 @@ export default function MenuTab({
         sort_order: Number(form.sort_order) || 0,
         image_url: imageUrl,
         gallery_urls: parsedGalleryUrls,
+        model_glb_url: modelGlbUrl,
+        model_usdz_url: modelUsdzUrl,
+        model_poster_url: modelPosterUrl,
         tags: (form.tags || '')
           .split(',')
           .map((t) => t.trim())
@@ -458,6 +538,10 @@ export default function MenuTab({
           error=""
           imageFile={imageFile}
           setImageFile={setImageFile}
+          glbFile={glbFile}
+          setGlbFile={setGlbFile}
+          usdzFile={usdzFile}
+          setUsdzFile={setUsdzFile}
           onSave={saveItem}
           onCancel={newItem}
         />

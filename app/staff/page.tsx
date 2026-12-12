@@ -385,7 +385,7 @@ export default function StaffPage() {
               .limit(100),
             supabase
               .from('menu_items')
-              .select('id, name, name_en, slug, description, description_en, price_cop, category, category_id, available, sort_order, image_url, gallery_urls, tags')
+              .select('id, name, name_en, slug, description, description_en, price_cop, category, category_id, available, sort_order, image_url, gallery_urls, tags, model_glb_url, model_usdz_url, model_poster_url')
               .order('sort_order')
               .order('name'),
             supabase
