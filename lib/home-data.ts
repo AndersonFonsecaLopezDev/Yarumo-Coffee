@@ -272,7 +272,7 @@ export const getInitialData = cache(async (): Promise<HomeInitialData> => {
   const [menuRes, catRes, promoRes, branding, optionsRes] = await Promise.all([
     supabase
       .from('menu_items')
-      .select('id,name,name_en,slug,description,description_en,price_cop,category,category_id,sort_order,image_url,gallery_urls,tags')
+      .select('id,name,name_en,slug,description,description_en,price_cop,category,category_id,sort_order,image_url,gallery_urls,tags,model_glb_url,model_usdz_url,model_poster_url')
       .eq('available', true)
       .order('sort_order')
       .order('name'),
@@ -340,7 +340,7 @@ export const getProductById = cache(async (id: string): Promise<MenuItem | null>
   const supabase = createPublicClient()
   const { data: item, error } = await supabase
     .from('menu_items')
-    .select('id,name,name_en,slug,description,description_en,price_cop,category,category_id,sort_order,image_url,gallery_urls,tags,available')
+    .select('id,name,name_en,slug,description,description_en,price_cop,category,category_id,sort_order,image_url,gallery_urls,tags,model_glb_url,model_usdz_url,model_poster_url,available')
     .eq('id', id)
     .maybeSingle()
 

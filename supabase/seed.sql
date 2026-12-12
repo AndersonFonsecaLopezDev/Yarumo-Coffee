@@ -125,3 +125,9 @@ set category_id = c.id
 from public.menu_categories c
 where m.category = c.name
   and m.category_id is null;
+
+-- Vincular modelo 3D de prueba (taza CC0) al Cappuccino si aún no tiene modelo
+update public.menu_items
+set model_glb_url = '/models/cappuccino-demo.glb'
+where slug = 'cappuccino'
+  and model_glb_url is null;

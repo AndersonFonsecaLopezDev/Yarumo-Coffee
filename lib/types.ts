@@ -52,6 +52,9 @@ export type MenuItem = {
   image_url?: string | null
   gallery_urls?: string[]
   tags?: string[]
+  model_glb_url?: string | null
+  model_usdz_url?: string | null
+  model_poster_url?: string | null
   option_groups?: MenuItemOptionGroup[]
 }
 

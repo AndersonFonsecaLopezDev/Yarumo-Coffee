@@ -44,6 +44,9 @@ create table if not exists public.menu_items (
   image_url text,
   gallery_urls text[] not null default '{}',
   tags text[] not null default '{}',
+  model_glb_url text check (model_glb_url is null or char_length(model_glb_url) <= 500),
+  model_usdz_url text check (model_usdz_url is null or char_length(model_usdz_url) <= 500),
+  model_poster_url text check (model_poster_url is null or char_length(model_poster_url) <= 500),
   available boolean not null default true,
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
@@ -157,6 +160,15 @@ create table if not exists public.site_settings (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.ar_analytics_events (
+  id uuid primary key default gen_random_uuid(),
+  menu_item_id uuid not null references public.menu_items(id) on delete cascade,
+  event_type text not null check (event_type in ('ar_open', 'ar_launch')),
+  device_type text not null default 'unknown' check (char_length(device_type) <= 30),
+  ar_mode text check (ar_mode is null or char_length(ar_mode) <= 40),
+  created_at timestamptz not null default now()
+);
+
 -- 2. RLS habilitada en todas las tablas
 alter table public.staff_profiles enable row level security;
 alter table public.cafe_tables enable row level security;
@@ -170,6 +182,7 @@ alter table public.menu_item_option_choices enable row level security;
 alter table public.promotions enable row level security;
 alter table public.recommendations enable row level security;
 alter table public.site_settings enable row level security;
+alter table public.ar_analytics_events enable row level security;
 
 -- 3. Funciones auxiliares y triggers
 create or replace function public.is_staff() returns boolean language sql stable security definer set search_path = public as $$
