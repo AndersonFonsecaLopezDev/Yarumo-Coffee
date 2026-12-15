@@ -32,6 +32,7 @@ type MenuCatalogProps = {
   mesaToken: string | null
   whatsappDeliveryNumber: string
   initialItemId?: string
+  requestedItemRequest?: { id: string; nonce: number } | null
   estimatedWaitTime?: string
 }
 
@@ -149,6 +150,10 @@ function hasRequiredOptionGroups(item: MenuItem): boolean {
   return Boolean(item.option_groups?.some((g) => g.required && (g.choices?.length ?? 0) > 0))
 }
 
+function hasAnyOptionGroups(item: MenuItem): boolean {
+  return Boolean(item.option_groups?.some((g) => (g.choices?.length ?? 0) > 0))
+}
+
 export default function MenuCatalog({
   initialMenu,
   initialCategories,
@@ -156,6 +161,7 @@ export default function MenuCatalog({
   mesaToken,
   whatsappDeliveryNumber,
   initialItemId,
+  requestedItemRequest,
   estimatedWaitTime,
 }: MenuCatalogProps) {
   const { t, language } = useI18n()
@@ -323,6 +329,25 @@ export default function MenuCatalog({
     return map
   }, [cart])
 
+  // Abrir producto solicitado desde una promoción destacada
+  useEffect(() => {
+    if (!requestedItemRequest?.id) return
+    const foundItem = initialMenu.find(
+      (it) => it.id === requestedItemRequest.id || it.slug === requestedItemRequest.id,
+    )
+    if (!foundItem) return
+
+    const timer = setTimeout(() => {
+      setGalleryItem(foundItem)
+      const el = document.getElementById(`item-${foundItem.id}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 20)
+
+    return () => clearTimeout(timer)
+  }, [requestedItemRequest, initialMenu])
+
   // Deep link: abrir GalleryModal por initialItemId o ?item=id
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -445,6 +470,22 @@ export default function MenuCatalog({
     return inFlight || tableOrders[0]
   }, [tableOrders])
 
+  // Conteos por categoría y productos con 3D/AR para escaneo rápido en móvil
+  const { categoryCounts, arItemsCount } = useMemo(() => {
+    const counts = new Map<string, number>()
+    let arCount = 0
+    for (const item of initialMenu) {
+      if (item.model_glb_url) arCount += 1
+      if (item.category_id) {
+        counts.set(item.category_id, (counts.get(item.category_id) || 0) + 1)
+      }
+      if (item.category) {
+        counts.set(item.category, (counts.get(item.category) || 0) + 1)
+      }
+    }
+    return { categoryCounts: counts, arItemsCount: arCount }
+  }, [initialMenu])
+
   // Filtrado del menú por categoría y búsqueda bilingüe insensible a tildes
   const filteredMenu = useMemo(() => {
     const normalizedQuery = normalizeText(deferredQuery)
@@ -452,6 +493,8 @@ export default function MenuCatalog({
     return initialMenu.filter((item) => {
       if (selectedCategoryId === 'favorites') {
         if (!favorites.has(item.id)) return false
+      } else if (selectedCategoryId === 'ar_3d') {
+        if (!item.model_glb_url) return false
       } else if (selectedCategoryId !== 'all') {
         const matchesCategoryId = item.category_id === selectedCategoryId
         const matchesCategoryName = item.category === selectedCategoryId
@@ -468,10 +511,36 @@ export default function MenuCatalog({
         item.description,
         item.description_en,
         item.category,
+        ...(item.tags || []),
       ]
       return fields.some((f) => normalizeText(f).includes(normalizedQuery))
     })
   }, [initialMenu, deferredQuery, selectedCategoryId, favorites])
+
+  // Si hay búsqueda sin resultados dentro de una categoría, calcular coincidencias en toda la carta
+  const globalQueryMatchCount = useMemo(() => {
+    const normalizedQuery = normalizeText(deferredQuery)
+    if (!normalizedQuery || selectedCategoryId === 'all' || filteredMenu.length > 0) {
+      return 0
+    }
+    let count = 0
+    for (const item of initialMenu) {
+      const fields = [
+        item.name,
+        item.name_en,
+        item.description,
+        item.description_en,
+        item.category,
+        ...(item.tags || []),
+      ]
+      if (fields.some((f) => normalizeText(f).includes(normalizedQuery))) {
+        count += 1
+      }
+    }
+    return count
+  }, [initialMenu, deferredQuery, selectedCategoryId, filteredMenu.length])
+
+  const hasActiveFilter = selectedCategoryId !== 'all' || query.trim().length > 0
 
   const addToCart = useCallback(
     (
@@ -734,7 +803,30 @@ export default function MenuCatalog({
                 >
                   <CategoryIcon category="Todos" size={17} />
                   <span>{t('tab_all')}</span>
+                  {initialMenu.length > 0 && (
+                    <span className="category-tab-count" aria-hidden="true">
+                      {initialMenu.length}
+                    </span>
+                  )}
                 </button>
+                {arItemsCount > 0 && (
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-ar_3d"
+                    aria-selected={selectedCategoryId === 'ar_3d'}
+                    aria-controls="panel-menu"
+                    tabIndex={selectedCategoryId === 'ar_3d' ? 0 : -1}
+                    className={`category-tab category-tab-ar ${selectedCategoryId === 'ar_3d' ? 'active' : ''}`}
+                    onClick={(e) => handleSelectCategory('ar_3d', e)}
+                  >
+                    <ArCubeIcon size={16} />
+                    <span>{t('tab_ar_3d')}</span>
+                    <span className="category-tab-count" aria-hidden="true">
+                      {arItemsCount}
+                    </span>
+                  </button>
+                )}
                 {favorites.size > 0 && (
                   <button
                     type="button"
@@ -752,22 +844,30 @@ export default function MenuCatalog({
                     </span>
                   </button>
                 )}
-                {initialCategories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    role="tab"
-                    id={`tab-${cat.id}`}
-                    aria-selected={selectedCategoryId === cat.id}
-                    aria-controls="panel-menu"
-                    tabIndex={selectedCategoryId === cat.id ? 0 : -1}
-                    className={`category-tab ${selectedCategoryId === cat.id ? 'active' : ''}`}
-                    onClick={(e) => handleSelectCategory(cat.id, e)}
-                  >
-                    <CategoryIcon category={cat.name} slug={cat.slug} icon={cat.icon} size={17} />
-                    <span>{language === 'en' && cat.name_en ? cat.name_en : cat.name}</span>
-                  </button>
-                ))}
+                {initialCategories.map((cat) => {
+                  const catCount = categoryCounts.get(cat.id) ?? categoryCounts.get(cat.name) ?? 0
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      id={`tab-${cat.id}`}
+                      aria-selected={selectedCategoryId === cat.id}
+                      aria-controls="panel-menu"
+                      tabIndex={selectedCategoryId === cat.id ? 0 : -1}
+                      className={`category-tab ${selectedCategoryId === cat.id ? 'active' : ''}`}
+                      onClick={(e) => handleSelectCategory(cat.id, e)}
+                    >
+                      <CategoryIcon category={cat.name} slug={cat.slug} icon={cat.icon} size={17} />
+                      <span>{language === 'en' && cat.name_en ? cat.name_en : cat.name}</span>
+                      {catCount > 0 && (
+                        <span className="category-tab-count" aria-hidden="true">
+                          {catCount}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
 
               {canScrollRight && (
@@ -787,26 +887,57 @@ export default function MenuCatalog({
           </div>
         </div>
 
+        {initialMenu.length > 0 && (
+          <div className="catalog-results-bar" role="status" aria-live="polite">
+            <span className="catalog-results-count">
+              {t('showing_items')} <strong>{filteredMenu.length}</strong> {t('of_items')} {initialMenu.length} {t('products')}
+            </span>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                className="catalog-reset-btn"
+                onClick={() => {
+                  setQuery('')
+                  setSelectedCategoryId('all')
+                }}
+              >
+                {t('clear_filters')}
+              </button>
+            )}
+          </div>
+        )}
+
         <div
           id="panel-menu"
           role="tabpanel"
           aria-labelledby={selectedCategoryId === 'all' ? 'tab-all' : `tab-${selectedCategoryId}`}
         >
           {filteredMenu.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}>
-              <p style={{ fontSize: '1.1rem', marginBottom: 8 }}>
+            <div className="catalog-empty-state">
+              <p className="catalog-empty-text">
                 {selectedCategoryId === 'favorites' ? t('no_favorites') : t('no_results')}
               </p>
-              <button
-                type="button"
-                className="service-btn"
-                onClick={() => {
-                  setQuery('')
-                  setSelectedCategoryId('all')
-                }}
-              >
-                {t('view_all_products')}
-              </button>
+              <div className="catalog-empty-actions">
+                {globalQueryMatchCount > 0 && (
+                  <button
+                    type="button"
+                    className="service-btn primary"
+                    onClick={() => setSelectedCategoryId('all')}
+                  >
+                    {t('search_all_categories_prefix')} ({globalQueryMatchCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="service-btn"
+                  onClick={() => {
+                    setQuery('')
+                    setSelectedCategoryId('all')
+                  }}
+                >
+                  {t('view_all_products')}
+                </button>
+              </div>
             </div>
           ) : (
             <div className="menu-grid">
@@ -823,6 +954,7 @@ export default function MenuCatalog({
                 const displayCategory =
                   language === 'en' && matchedCat?.name_en ? matchedCat.name_en : item.category
                 const requiresModal = hasRequiredOptionGroups(item)
+                const isCustomizable = hasAnyOptionGroups(item)
 
                 return (
                   <article
@@ -911,13 +1043,18 @@ export default function MenuCatalog({
                     </button>
 
                     <div className="item-body">
-                      {tags.length > 0 && (
+                      {(tags.length > 0 || isCustomizable) && (
                         <div className="item-tag-list">
                           {tags.map((tag) => (
                             <span key={tag} className="item-tag">
                               {tag}
                             </span>
                           ))}
+                          {isCustomizable && (
+                            <span className="item-tag item-tag-customizable">
+                              {t('customizable_hint')}
+                            </span>
+                          )}
                         </div>
                       )}
 

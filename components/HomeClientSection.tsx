@@ -25,6 +25,7 @@ export default function HomeClientSection({
   const [table, setTable] = useState<{ id: string; label: string } | null>(null)
   const [mesaToken, setMesaToken] = useState<string | null>(null)
   const [toastMessage, setToastMessage] = useState<string>('')
+  const [requestedItemRequest, setRequestedItemRequest] = useState<{ id: string; nonce: number } | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const handleTableResolved = useCallback(
@@ -95,6 +96,10 @@ export default function HomeClientSection({
     }
   }, [])
 
+  const handleSelectPromoProduct = useCallback((menuItemId: string) => {
+    setRequestedItemRequest({ id: menuItemId, nonce: Date.now() })
+  }, [])
+
   return (
     <>
       <TableServiceSection
@@ -103,7 +108,10 @@ export default function HomeClientSection({
         onToastNotice={handleToastNotice}
       />
 
-      <PromotionsSection promotions={initialPromotions} />
+      <PromotionsSection
+        promotions={initialPromotions}
+        onSelectProduct={handleSelectPromoProduct}
+      />
 
       <MenuCatalog
         initialMenu={initialMenu}
@@ -112,6 +120,7 @@ export default function HomeClientSection({
         mesaToken={mesaToken}
         whatsappDeliveryNumber={whatsappDeliveryNumber}
         initialItemId={initialItemId}
+        requestedItemRequest={requestedItemRequest}
         estimatedWaitTime={estimatedWaitTime}
       />
 
