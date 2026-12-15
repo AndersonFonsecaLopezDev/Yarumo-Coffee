@@ -808,6 +808,53 @@ h1 em, h2 em, h3 em {
   margin: 0;
 }
 
+.promo-card-thumb {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.promo-card-interactive {
+  border-color: color-mix(in srgb, var(--orange) 24%, var(--border));
+}
+
+.promo-card-cta {
+  margin-top: 8px;
+  padding: 5px 12px;
+  min-height: 34px;
+  border-radius: var(--radius-full);
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface-card));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.promo-card-cta:hover {
+  transform: translateY(-1px);
+  background: var(--ink);
+  color: var(--lime);
+}
+
+:root[data-theme="dark"] .promo-card-cta {
+  border-color: rgba(217, 232, 106, 0.35);
+  background: rgba(217, 232, 106, 0.12);
+  color: var(--lime);
+}
+
+:root[data-theme="dark"] .promo-card-cta:hover {
+  background: var(--lime);
+  color: var(--ink);
+}
+
 /* ==========================================================================
    CATALOG, STICKY CATEGORIES & SEARCH
    ========================================================================== */
@@ -896,17 +943,20 @@ h1 em, h2 em, h3 em {
   background: var(--border);
   color: var(--text);
   border-radius: 50%;
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
-  transition: opacity var(--transition-fast);
+  flex-shrink: 0;
+  transition: opacity var(--transition-fast), background var(--transition-fast);
 }
 
 .search-clear-btn:hover {
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 /* Category Tabs with Smooth Scroll */
@@ -1067,6 +1117,81 @@ h1 em, h2 em, h3 em {
   box-shadow: 0 4px 14px rgba(217, 232, 106, 0.25);
 }
 
+.category-tab-count {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.category-tab-ar:not(.active) {
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+:root[data-theme="dark"] .category-tab-ar:not(.active) {
+  border-color: rgba(217, 232, 106, 0.35);
+  color: var(--lime);
+}
+
+.catalog-results-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 18px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.catalog-results-count strong {
+  color: var(--text);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-reset-btn {
+  padding: 6px 12px;
+  min-height: 34px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.catalog-reset-btn:hover {
+  border-color: var(--text);
+}
+
+.catalog-empty-state {
+  text-align: center;
+  padding: 52px 20px;
+  color: var(--text-muted);
+  background: var(--surface-card);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.catalog-empty-text {
+  font-size: 1.05rem;
+  margin: 0 0 16px;
+  color: var(--text);
+}
+
+.catalog-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
 /* ==========================================================================
    PRODUCT GRID & CARDS
    ========================================================================== */
@@ -1167,6 +1292,34 @@ h1 em, h2 em, h3 em {
 :root[data-theme="dark"] .item-tag {
   background: rgba(217, 232, 106, 0.15);
   color: var(--lime);
+}
+
+.item-tag-customizable {
+  background: rgba(239, 128, 91, 0.16);
+  color: #b44723;
+}
+
+:root[data-theme="dark"] .item-tag-customizable {
+  background: rgba(239, 128, 91, 0.2);
+  color: #ffb095;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .item-tag-customizable {
+    background: rgba(239, 128, 91, 0.2);
+    color: #ffb095;
+  }
+
+  :root:not([data-theme="light"]) .category-tab-ar:not(.active) {
+    border-color: rgba(217, 232, 106, 0.35);
+    color: var(--lime);
+  }
+
+  :root:not([data-theme="light"]) .promo-card-cta {
+    border-color: rgba(217, 232, 106, 0.35);
+    background: rgba(217, 232, 106, 0.12);
+    color: var(--lime);
+  }
 }
 
 .item-fav-btn {
@@ -1272,6 +1425,7 @@ h1 em, h2 em, h3 em {
   letter-spacing: -0.02em;
   color: var(--ink);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 :root[data-theme="dark"] .item-price {
@@ -1500,6 +1654,7 @@ h1 em, h2 em, h3 em {
   font-weight: 800;
   color: #ffffff;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .cart-btn-arrow {
@@ -2443,31 +2598,52 @@ h1 em, h2 em, h3 em {
 @media (max-width: 768px) {
   .hero {
     grid-template-columns: 1fr;
-    padding: 32px 5vw 44px;
-    gap: 28px;
+    padding: 24px 5vw 38px;
+    gap: 20px;
+  }
+
+  .hero p {
+    margin: 0 0 18px;
   }
 
   .hero-photo {
     justify-self: center;
-    width: min(290px, 90vw);
-    height: 340px;
+    width: min(264px, 84vw);
+    height: 224px;
+    border-radius: 120px 120px 20px 20px;
+    box-shadow: 10px 12px 0 rgba(239, 128, 91, 0.42);
+  }
+
+  .service {
+    margin: -22px auto 0;
   }
 
   .service-card,
   .service-skeleton {
     flex-direction: column;
     align-items: stretch;
-    text-align: center;
-    padding: 20px;
+    text-align: left;
+    padding: 16px 18px;
+    gap: 14px;
+    min-height: 88px;
   }
 
   .service-actions {
-    justify-content: center;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    gap: 8px;
+    width: 100%;
   }
 
   .service-btn {
     width: 100%;
     justify-content: center;
+    padding: 10px 14px;
+    min-height: 44px;
+  }
+
+  .catalog-section {
+    padding: 32px 16px 96px;
   }
 
   .visit-strip {
@@ -2480,13 +2656,41 @@ h1 em, h2 em, h3 em {
   }
 
   .floating-cart-btn {
-    bottom: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     right: 16px;
-    padding: 12px 20px;
+    padding: 10px 18px 10px 12px;
   }
 }
 
 @media (max-width: 640px) {
+  .sticky-filter-wrapper {
+    top: 64px;
+    margin: 0 -16px 18px;
+    padding: 10px 16px;
+  }
+
+  .menu-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .item-media {
+    aspect-ratio: 16 / 10;
+  }
+
+  .item-body {
+    padding: 14px 16px;
+  }
+
+  .item-title {
+    min-height: 0;
+  }
+
+  .item-description {
+    min-height: 0;
+    margin: 0 0 12px;
+  }
+
   .header {
     height: auto;
     min-height: 64px;
@@ -2574,24 +2778,55 @@ h1 em, h2 em, h3 em {
     white-space: nowrap;
     min-height: 32px;
   }
+
+  .floating-cart-btn {
+    left: 14px;
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-between;
+    padding: 10px 18px 10px 12px;
+  }
+
+  .floating-cart-btn .cart-btn-info {
+    flex: 1;
+  }
 }
 
 /* ==========================================================================
    PRODUCT PLACEHOLDER, CONFIRM MODAL & CATEGORY ICONS
    ========================================================================== */
 
-/* Placeholder de Marca para productos sin foto */
+/* Placeholder editorial por categoría para productos sin foto (sin texto repetido) */
 .product-brand-placeholder {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(145deg, #18362f 0%, #234c41 55%, #18362f 100%);
+  background: linear-gradient(145deg, #18362f 0%, #244e43 55%, #132924 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 16px 16px 0 0;
+}
+
+.placeholder-theme-cold {
+  background: linear-gradient(145deg, #153438 0%, #1f4f52 55%, #112629 100%);
+}
+
+.placeholder-theme-bakery {
+  background: linear-gradient(145deg, #2d261d 0%, #4b3a27 55%, #1f1a14 100%);
+}
+
+.placeholder-theme-pastry {
+  background: linear-gradient(145deg, #2b2126 0%, #48323c 55%, #1d161a 100%);
+}
+
+.placeholder-theme-savory {
+  background: linear-gradient(145deg, #2b251c 0%, #453726 55%, #1d1912 100%);
+}
+
+.placeholder-theme-refresh {
+  background: linear-gradient(145deg, #17322c 0%, #275145 55%, #122420 100%);
 }
 
 .placeholder-pattern-bg {
@@ -2603,47 +2838,45 @@ h1 em, h2 em, h3 em {
   pointer-events: none;
 }
 
+.placeholder-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.placeholder-emblem {
+  position: relative;
+  z-index: 2;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: rgba(18, 33, 28, 0.42);
+  border: 1px solid rgba(217, 232, 106, 0.28);
+  color: var(--lime);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  transition: transform var(--transition-normal), border-color var(--transition-normal);
+}
+
 .placeholder-illustration {
-  width: 130px;
-  height: 130px;
-  opacity: 0.9;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25));
+  width: 36px;
+  height: 36px;
+  opacity: 0.95;
   transition: transform var(--transition-normal);
 }
 
+.item-card:hover .placeholder-emblem {
+  transform: scale(1.07);
+  border-color: rgba(217, 232, 106, 0.52);
+}
+
 .item-card:hover .placeholder-illustration {
-  transform: scale(1.08) rotate(-2deg);
-}
-
-.placeholder-brand-label {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  right: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
-}
-
-.placeholder-brand-tag {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--lime);
-}
-
-.placeholder-brand-title {
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: #ffffff;
-}
-
-.placeholder-cat-hint {
-  font-size: 0.72rem;
-  color: rgba(255, 255, 255, 0.7);
+  transform: rotate(-4deg);
 }
 
 /* Modal de Confirmación Accesible */

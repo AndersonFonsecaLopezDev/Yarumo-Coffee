@@ -107,7 +107,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <I18nProvider branding={branding}>
           <a href="#main-content" className="skip-link"><T k="skip_link" /></a>
           {children}
-          <Analytics />
+          {process.env.VERCEL === '1' && <Analytics />}
           <ServiceWorkerRegister />
         </I18nProvider>
       </body>
