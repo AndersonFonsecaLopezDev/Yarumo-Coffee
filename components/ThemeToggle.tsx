@@ -48,16 +48,38 @@ export default function ThemeToggle() {
     return () => mediaQuery.removeEventListener('change', handleChange)
   }, [])
 
+  function syncThemeColorMeta(nextTheme: 'light' | 'dark') {
+    const color = nextTheme === 'dark' ? '#12211c' : '#f7f1e8'
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', color)
+    })
+  }
+
   function toggle() {
     const nextTheme: 'light' | 'dark' = theme === 'dark' ? 'light' : 'dark'
     setTheme(nextTheme)
     document.documentElement.setAttribute('data-theme', nextTheme)
+    syncThemeColorMeta(nextTheme)
     try {
       localStorage.setItem('yarumo-theme', nextTheme)
     } catch {}
   }
 
-  if (!isMounted) return null
+  if (!isMounted) {
+    return (
+      <button
+        type="button"
+        className="theme-toggle-btn"
+        disabled
+        aria-hidden="true"
+        tabIndex={-1}
+        style={{ visibility: 'hidden' }}
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" />
+        <span className="theme-toggle-label">{language === 'en' ? 'Light' : 'Claro'}</span>
+      </button>
+    )
+  }
 
   const label =
     language === 'en'

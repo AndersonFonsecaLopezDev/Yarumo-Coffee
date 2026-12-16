@@ -745,6 +745,7 @@ export default function MenuCatalog({
                 <SearchIcon size={18} className="search-input-icon" />
                 <input
                   type="search"
+                  enterKeyHint="search"
                   placeholder={t('search_placeholder')}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}

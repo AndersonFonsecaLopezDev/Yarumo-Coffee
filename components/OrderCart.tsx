@@ -563,6 +563,8 @@ export default function OrderCart({
                         <input
                           id="delivery-name"
                           type="text"
+                          autoComplete="name"
+                          enterKeyHint="next"
                           placeholder={t('cart_delivery_name_ph')}
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
@@ -577,6 +579,8 @@ export default function OrderCart({
                         <input
                           id="delivery-address"
                           type="text"
+                          autoComplete="street-address"
+                          enterKeyHint="next"
                           placeholder={t('cart_delivery_address_ph')}
                           value={deliveryAddress}
                           onChange={(e) => setDeliveryAddress(e.target.value)}
@@ -591,6 +595,9 @@ export default function OrderCart({
                         <input
                           id="delivery-phone"
                           type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          enterKeyHint="done"
                           placeholder={t('cart_delivery_phone_ph')}
                           value={customerPhone}
                           onChange={(e) => setCustomerPhone(e.target.value)}

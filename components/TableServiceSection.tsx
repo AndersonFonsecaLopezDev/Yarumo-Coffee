@@ -119,11 +119,11 @@ export default function TableServiceSection({
       <section className="service" aria-label={t('service_checking_aria')}>
         <div className="service-skeleton">
           <div className="service-info">
+            <div className="sk-eyebrow skeleton-pulse" />
             <div className="sk-title skeleton-pulse" />
             <div className="sk-sub skeleton-pulse" />
           </div>
           <div className="service-actions">
-            <div className="sk-btn skeleton-pulse" />
             <div className="sk-btn skeleton-pulse" />
           </div>
         </div>

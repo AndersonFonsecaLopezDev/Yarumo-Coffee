@@ -17,6 +17,8 @@ export const viewport: Viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -65,11 +67,14 @@ export async function generateMetadata(): Promise<Metadata> {
 const themeScript = `(function() {
   try {
     var stored = localStorage.getItem('yarumo-theme');
+    var theme = (stored === 'light' || stored === 'dark')
+      ? stored
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', theme);
     if (stored === 'light' || stored === 'dark') {
-      document.documentElement.setAttribute('data-theme', stored);
-    } else {
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+      var color = theme === 'dark' ? '#12211c' : '#f7f1e8';
+      var metas = document.querySelectorAll('meta[name="theme-color"]');
+      metas.forEach(function(m) { m.setAttribute('content', color); });
     }
   } catch (e) {}
 })();`
