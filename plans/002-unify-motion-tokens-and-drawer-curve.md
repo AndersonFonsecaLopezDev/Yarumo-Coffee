@@ -1,6 +1,6 @@
 # 002 — Unify easing tokens, drawer curve, and badge/cart timing
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dac4f0c
 - **Severity**: MEDIUM
 - **Category**: Cohesion & tokens / Easing & duration

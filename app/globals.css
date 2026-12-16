@@ -65,9 +65,12 @@
   --shadow-lime: 0 8px 20px rgba(217, 232, 106, 0.32);
 
   /* Microtransitions */
-  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-fast: 160ms var(--ease-snappy);
-  --transition-normal: 240ms var(--ease-snappy);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-snappy: var(--ease-out);
+  --transition-fast: 160ms var(--ease-out);
+  --transition-normal: 240ms var(--ease-out);
 
   color-scheme: light;
 }
@@ -188,7 +191,7 @@ button {
   cursor: pointer;
   line-height: 1.25;
   text-decoration: none;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
   white-space: nowrap;
 }
 
@@ -290,12 +293,43 @@ button {
 }
 
 /* Global Reduced Motion */
+@keyframes reducedFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
+  }
+
+  .header-table-badge .table-indicator-dot,
+  .header-table-badge .table-indicator-dot::after,
+  .skeleton-pulse {
+    animation: none;
+  }
+
+  .cart-modal-dialog,
+  .gallery-modal-card,
+  .ar-modal-card,
+  .confirm-modal-content,
+  .floating-cart-btn,
+  .toast-notice,
+  .cart-badge-count {
+    animation: reducedFadeIn 150ms ease;
+  }
+
+  .item-card,
+  .item-media img,
+  .btn,
+  .category-tab,
+  .item-add-btn,
+  .stepper-btn,
+  .floating-cart-btn,
+  .cart-submit-order-btn {
+    transition-property: opacity, background-color, border-color, color;
+    transition-duration: 150ms;
+    transition-timing-function: ease;
   }
 }
 
@@ -418,18 +452,28 @@ h1 em, h2 em, h3 em {
 }
 
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(224, 90, 43, 0.45); }
-  70% { box-shadow: 0 0 0 6px rgba(224, 90, 43, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(224, 90, 43, 0); }
+  0% { transform: scale(0.8); opacity: 0.9; }
+  70% { transform: scale(1.9); opacity: 0; }
+  100% { transform: scale(1.9); opacity: 0; }
 }
 
 .header-table-badge .table-indicator-dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--orange);
   box-shadow: 0 0 0 2px rgba(224, 90, 43, 0.25);
-  animation: pulse-ring 2s infinite ease-out;
+}
+
+.header-table-badge .table-indicator-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid rgba(224, 90, 43, 0.45);
+  animation: pulse-ring 2s infinite var(--ease-out);
+  pointer-events: none;
 }
 
 .lang-toggle-btn {
@@ -445,7 +489,7 @@ h1 em, h2 em, h3 em {
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .lang-toggle-btn:hover {
@@ -1398,7 +1442,7 @@ h1 em, h2 em, h3 em {
 .item-fav-btn .fav-heart-icon {
   width: 20px;
   height: 20px;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 220ms var(--ease-out);
 }
 
 .item-fav-btn:active .fav-heart-icon {
@@ -1626,7 +1670,7 @@ h1 em, h2 em, h3 em {
   border: none;
   cursor: pointer;
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
-  animation: floatIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: floatIn 240ms var(--ease-out);
 }
 
 @keyframes floatIn {
@@ -1675,13 +1719,12 @@ h1 em, h2 em, h3 em {
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-  animation: badgePop 0.28s var(--ease-snappy);
+  animation: badgePop 180ms var(--ease-out);
 }
 
 @keyframes badgePop {
-  0% { transform: scale(0.6); }
-  60% { transform: scale(1.2); }
-  100% { transform: scale(1); }
+  0% { transform: scale(0.9); opacity: 0.7; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 .cart-btn-info {
@@ -1733,7 +1776,7 @@ h1 em, h2 em, h3 em {
   background: rgba(16, 36, 31, 0.65);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  animation: cartFadeIn 0.22s ease-out;
+  animation: cartFadeIn 220ms var(--ease-out);
 }
 
 @keyframes cartFadeIn {
@@ -1750,7 +1793,7 @@ h1 em, h2 em, h3 em {
   display: flex;
   flex-direction: column;
   box-shadow: -10px 0 45px rgba(0, 0, 0, 0.35);
-  animation: cartSlideLeft 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: cartSlideLeft 320ms var(--ease-drawer);
   overflow: hidden;
   position: relative;
 }
@@ -1788,7 +1831,7 @@ h1 em, h2 em, h3 em {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
 .cart-modal-close:hover {
@@ -2021,7 +2064,7 @@ h1 em, h2 em, h3 em {
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .delivery-payment-btn:hover {
@@ -2176,7 +2219,7 @@ h1 em, h2 em, h3 em {
   font-size: 0.95rem;
   font-weight: 800;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, opacity 160ms ease;
   box-shadow: 0 8px 20px rgba(239, 128, 91, 0.4);
   text-align: center;
   width: 100%;
@@ -2223,7 +2266,7 @@ h1 em, h2 em, h3 em {
   align-items: center;
   justify-content: center;
   padding: clamp(14px, 3.5vw, 32px);
-  animation: galleryBackdropIn 0.2s ease-out;
+  animation: galleryBackdropIn 200ms var(--ease-out);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -2246,7 +2289,7 @@ h1 em, h2 em, h3 em {
   border: 1px solid var(--border);
   overflow: hidden;
   position: relative;
-  animation: galleryCardPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: galleryCardPop 240ms var(--ease-out);
   margin: auto;
 }
 
@@ -2957,7 +3000,7 @@ h1 em, h2 em, h3 em {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  animation: fadeInModal 160ms ease-out;
+  animation: fadeInModal 160ms var(--ease-out);
 }
 
 .confirm-modal-content {
@@ -2969,7 +3012,7 @@ h1 em, h2 em, h3 em {
   width: 100%;
   padding: 24px;
   box-shadow: var(--shadow-lg);
-  animation: scaleInModal 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: scaleInModal 200ms var(--ease-out);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -3098,7 +3141,7 @@ h1 em, h2 em, h3 em {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .gallery-option-chip:hover {
@@ -3177,7 +3220,7 @@ h1 em, h2 em, h3 em {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .cart-clear-btn:hover {
@@ -3228,7 +3271,7 @@ h1 em, h2 em, h3 em {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition-fast);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
 .item-share-btn:hover {
@@ -3396,7 +3439,7 @@ h1 em, h2 em, h3 em {
   align-items: center;
   justify-content: center;
   padding: clamp(10px, 3vw, 28px);
-  animation: galleryBackdropIn 0.2s ease-out;
+  animation: galleryBackdropIn 200ms var(--ease-out);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -3414,7 +3457,7 @@ h1 em, h2 em, h3 em {
   border: 1px solid var(--border);
   overflow: hidden;
   position: relative;
-  animation: galleryCardPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: galleryCardPop 240ms var(--ease-out);
   margin: auto;
 }
 

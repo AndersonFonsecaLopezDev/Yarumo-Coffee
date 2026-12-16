@@ -1,6 +1,6 @@
 # 001 — Replace `transition: all` and off-GPU `pulse-ring`
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: dac4f0c
 - **Severity**: HIGH
 - **Category**: Performance
