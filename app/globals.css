@@ -1127,15 +1127,6 @@ h1 em, h2 em, h3 em {
   font-variant-numeric: tabular-nums;
 }
 
-.category-tab-ar:not(.active) {
-  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
-}
-
-:root[data-theme="dark"] .category-tab-ar:not(.active) {
-  border-color: rgba(217, 232, 106, 0.35);
-  color: var(--lime);
-}
-
 .catalog-results-bar {
   display: flex;
   align-items: center;
@@ -1308,11 +1299,6 @@ h1 em, h2 em, h3 em {
   :root:not([data-theme="light"]) .item-tag-customizable {
     background: rgba(239, 128, 91, 0.2);
     color: #ffb095;
-  }
-
-  :root:not([data-theme="light"]) .category-tab-ar:not(.active) {
-    border-color: rgba(217, 232, 106, 0.35);
-    color: var(--lime);
   }
 
   :root:not([data-theme="light"]) .promo-card-cta {

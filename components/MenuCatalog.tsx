@@ -470,12 +470,10 @@ export default function MenuCatalog({
     return inFlight || tableOrders[0]
   }, [tableOrders])
 
-  // Conteos por categoría y productos con 3D/AR para escaneo rápido en móvil
-  const { categoryCounts, arItemsCount } = useMemo(() => {
+  // Conteos por categoría para escaneo rápido en móvil
+  const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>()
-    let arCount = 0
     for (const item of initialMenu) {
-      if (item.model_glb_url) arCount += 1
       if (item.category_id) {
         counts.set(item.category_id, (counts.get(item.category_id) || 0) + 1)
       }
@@ -483,7 +481,7 @@ export default function MenuCatalog({
         counts.set(item.category, (counts.get(item.category) || 0) + 1)
       }
     }
-    return { categoryCounts: counts, arItemsCount: arCount }
+    return counts
   }, [initialMenu])
 
   // Filtrado del menú por categoría y búsqueda bilingüe insensible a tildes
@@ -493,8 +491,6 @@ export default function MenuCatalog({
     return initialMenu.filter((item) => {
       if (selectedCategoryId === 'favorites') {
         if (!favorites.has(item.id)) return false
-      } else if (selectedCategoryId === 'ar_3d') {
-        if (!item.model_glb_url) return false
       } else if (selectedCategoryId !== 'all') {
         const matchesCategoryId = item.category_id === selectedCategoryId
         const matchesCategoryName = item.category === selectedCategoryId
@@ -809,24 +805,6 @@ export default function MenuCatalog({
                     </span>
                   )}
                 </button>
-                {arItemsCount > 0 && (
-                  <button
-                    type="button"
-                    role="tab"
-                    id="tab-ar_3d"
-                    aria-selected={selectedCategoryId === 'ar_3d'}
-                    aria-controls="panel-menu"
-                    tabIndex={selectedCategoryId === 'ar_3d' ? 0 : -1}
-                    className={`category-tab category-tab-ar ${selectedCategoryId === 'ar_3d' ? 'active' : ''}`}
-                    onClick={(e) => handleSelectCategory('ar_3d', e)}
-                  >
-                    <ArCubeIcon size={16} />
-                    <span>{t('tab_ar_3d')}</span>
-                    <span className="category-tab-count" aria-hidden="true">
-                      {arItemsCount}
-                    </span>
-                  </button>
-                )}
                 {favorites.size > 0 && (
                   <button
                     type="button"
