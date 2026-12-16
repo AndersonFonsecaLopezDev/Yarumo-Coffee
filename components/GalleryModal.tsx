@@ -54,6 +54,15 @@ export default function GalleryModal({
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const swipeStateRef = useRef<{
+    pointerId: number | null
+    startX: number
+    startY: number
+    startTime: number
+    lastX: number
+    lockedAxis: 'x' | 'y' | null
+  }>({ pointerId: null, startX: 0, startY: 0, startTime: 0, lastX: 0, lockedAxis: null })
 
   // Deduplicar URLs para evitar claves duplicadas en miniaturas
   const images = useMemo(() => {
@@ -154,6 +163,71 @@ export default function GalleryModal({
 
   if (!item) return null
 
+  function handleGalleryPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (images.length <= 1) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('button')) return
+    swipeStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      lastX: e.clientX,
+      lockedAxis: null,
+    }
+  }
+
+  function handleGalleryPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const state = swipeStateRef.current
+    if (state.pointerId !== e.pointerId) return
+    const dx = e.clientX - state.startX
+    const dy = e.clientY - state.startY
+
+    if (!state.lockedAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      if (Math.abs(dy) > Math.abs(dx)) {
+        state.lockedAxis = 'y'
+        return
+      }
+      state.lockedAxis = 'x'
+      stageRef.current?.setPointerCapture?.(e.pointerId)
+    }
+
+    if (state.lockedAxis !== 'x') return
+    state.lastX = e.clientX
+    if (stageRef.current) {
+      stageRef.current.dataset.swiping = 'true'
+      stageRef.current.style.transform = `translate3d(${dx * 0.45}px, 0, 0)`
+    }
+  }
+
+  function handleGalleryPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    const state = swipeStateRef.current
+    if (state.pointerId !== e.pointerId) return
+    state.pointerId = null
+
+    const axis = state.lockedAxis
+    state.lockedAxis = null
+    if (stageRef.current) {
+      delete stageRef.current.dataset.swiping
+      stageRef.current.style.transform = ''
+    }
+    if (axis !== 'x') return
+
+    const dx = state.lastX - state.startX
+    const elapsed = Math.max(1, performance.now() - state.startTime)
+    const velocity = Math.abs(dx) / elapsed
+
+    if (Math.abs(dx) > 48 || velocity > 0.35) {
+      if (dx < 0) {
+        setActiveImageIndex((prev) => (prev + 1) % images.length)
+      } else {
+        setActiveImageIndex((prev) => (prev - 1 + images.length) % images.length)
+      }
+    }
+  }
+
   const displayName = language === 'en' && item.name_en ? item.name_en : item.name
   const displayDesc = language === 'en' && item.description_en ? item.description_en : item.description
   const currentImage = images[activeImageIndex] || images[0]
@@ -229,21 +303,30 @@ export default function GalleryModal({
         className="gallery-modal-card gallery-modal-dialog"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="gallery-viewport">
-          {images.length > 0 ? (
-            <Image
-              src={currentImage}
-              alt={`${displayName} - ${activeImageIndex + 1}`}
-              fill
-              sizes="(max-width: 768px) 100vw, 640px"
-              style={{ objectFit: 'cover' }}
-              priority
-            />
-          ) : (
-            <div style={{ position: 'absolute', inset: 0 }}>
-              <ProductPlaceholder category={item.category} />
-            </div>
-          )}
+        <div
+          className="gallery-viewport"
+          onPointerDown={handleGalleryPointerDown}
+          onPointerMove={handleGalleryPointerMove}
+          onPointerUp={handleGalleryPointerEnd}
+          onPointerCancel={handleGalleryPointerEnd}
+        >
+          <div ref={stageRef} className="gallery-swipe-stage">
+            {images.length > 0 ? (
+              <Image
+                src={currentImage}
+                alt={`${displayName} - ${activeImageIndex + 1}`}
+                fill
+                sizes="(max-width: 768px) 100vw, 640px"
+                style={{ objectFit: 'cover' }}
+                draggable={false}
+                priority
+              />
+            ) : (
+              <div style={{ position: 'absolute', inset: 0 }}>
+                <ProductPlaceholder category={item.category} />
+              </div>
+            )}
+          </div>
 
           <button
             ref={closeButtonRef}
@@ -439,14 +522,14 @@ export default function GalleryModal({
                 id="btn-modal-add-to-cart"
                 aria-live="polite"
               >
-                {isAddedRecently ? (
-                  <span>{t('modal_added_feedback')}</span>
-                ) : (
-                  <>
-                    <span>+</span>
-                    <span>{cartQty > 0 ? t('modal_add_another') : t('modal_add_to_cart')}</span>
-                  </>
-                )}
+                <span className="gallery-add-btn-labels">
+                  <span data-hidden={isAddedRecently ? 'true' : undefined}>
+                    + {cartQty > 0 ? t('modal_add_another') : t('modal_add_to_cart')}
+                  </span>
+                  <span data-hidden={!isAddedRecently ? 'true' : undefined}>
+                    {t('modal_added_feedback')}
+                  </span>
+                </span>
               </button>
             )}
 

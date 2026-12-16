@@ -156,6 +156,13 @@ button,
   -webkit-touch-callout: none;
 }
 
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
 button {
   font-family: inherit;
   color: inherit;
@@ -317,6 +324,25 @@ button {
   .toast-notice,
   .cart-badge-count {
     animation: reducedFadeIn 150ms ease;
+  }
+
+  .hero-copy .eyebrow,
+  .hero-copy h1,
+  .hero-copy p,
+  .hero-actions,
+  .hero-photo {
+    animation: reducedFadeIn 180ms ease both;
+    animation-delay: 0ms !important;
+  }
+
+  .toast-notice {
+    animation: none;
+    transition: opacity 150ms ease;
+  }
+
+  .toast-notice[data-visible="false"],
+  .toast-notice[data-visible="true"] {
+    transform: translate(-50%, 0);
   }
 
   .item-card,
@@ -1454,10 +1480,12 @@ h1 em, h2 em, h3 em {
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .item-title-row {
   margin-bottom: 4px;
+  min-width: 0;
 }
 
 .item-title {
@@ -1471,6 +1499,7 @@ h1 em, h2 em, h3 em {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .item-description {
@@ -1483,6 +1512,7 @@ h1 em, h2 em, h3 em {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   flex: 1;
 }
 
@@ -1490,7 +1520,8 @@ h1 em, h2 em, h3 em {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--border);
@@ -1776,12 +1807,18 @@ h1 em, h2 em, h3 em {
   background: rgba(16, 36, 31, 0.65);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  animation: cartFadeIn 220ms var(--ease-out);
+  opacity: 1;
+  transition: opacity 220ms var(--ease-out);
 }
 
-@keyframes cartFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@starting-style {
+  .cart-modal-overlay {
+    opacity: 0;
+  }
+}
+
+.cart-modal-overlay[data-swiping="true"] {
+  transition: none;
 }
 
 .cart-modal-dialog {
@@ -1793,30 +1830,43 @@ h1 em, h2 em, h3 em {
   display: flex;
   flex-direction: column;
   box-shadow: -10px 0 45px rgba(0, 0, 0, 0.35);
-  animation: cartSlideLeft 320ms var(--ease-drawer);
+  transform: translate3d(0, 0, 0);
+  transition: transform 320ms var(--ease-drawer);
+  touch-action: pan-y;
   overflow: hidden;
   position: relative;
 }
 
-@keyframes cartSlideLeft {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+@starting-style {
+  .cart-modal-dialog {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.cart-modal-dialog[data-swiping="true"] {
+  transition: none;
 }
 
 .cart-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: calc(20px + env(safe-area-inset-top, 0px)) 24px 20px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
 }
 
+.cart-modal-header > div:first-child {
+  min-width: 0;
+}
+
 .cart-modal-header h2 {
   margin: 2px 0 0;
   font-size: 1.45rem;
   font-family: var(--font-family-serif);
+  overflow-wrap: anywhere;
 }
 
 .cart-modal-close {
@@ -1892,17 +1942,23 @@ h1 em, h2 em, h3 em {
   gap: 10px;
 }
 
+.cart-item-main > div:first-child {
+  min-width: 0;
+}
+
 .cart-item-name {
   display: block;
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--text);
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .cart-item-unit-price {
   font-size: 0.8rem;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .cart-item-total-price {
@@ -1910,6 +1966,8 @@ h1 em, h2 em, h3 em {
   font-weight: 800;
   color: var(--orange);
   white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .cart-item-controls {
@@ -2289,18 +2347,16 @@ h1 em, h2 em, h3 em {
   border: 1px solid var(--border);
   overflow: hidden;
   position: relative;
-  animation: galleryCardPop 240ms var(--ease-out);
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out);
   margin: auto;
 }
 
-@keyframes galleryCardPop {
-  from {
+@starting-style {
+  .gallery-modal-card {
     opacity: 0;
     transform: scale(0.94) translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
   }
 }
 
@@ -2311,6 +2367,31 @@ h1 em, h2 em, h3 em {
   background: var(--surface-card-warm);
   overflow: hidden;
   flex-shrink: 0;
+  touch-action: pan-y;
+}
+
+.gallery-swipe-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 220ms var(--ease-out);
+}
+
+.gallery-swipe-stage[data-swiping="true"] {
+  transition: none;
+}
+
+.gallery-add-btn-labels {
+  display: inline-grid;
+  place-items: center;
+}
+
+.gallery-add-btn-labels > * {
+  grid-area: 1 / 1;
+}
+
+.gallery-add-btn-labels > [data-hidden="true"] {
+  visibility: hidden;
 }
 
 .gallery-viewport img {
@@ -2461,6 +2542,7 @@ h1 em, h2 em, h3 em {
   line-height: 1.18;
   margin: 0 0 10px;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .gallery-description {
@@ -2468,6 +2550,7 @@ h1 em, h2 em, h3 em {
   color: var(--text-muted);
   line-height: 1.55;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .gallery-modal-footer {
@@ -2674,13 +2757,15 @@ h1 em, h2 em, h3 em {
 }
 
 /* ==========================================================================
-   TOAST NOTICE
+   TOAST NOTICE (Interruptible transition)
    ========================================================================== */
 .toast-notice {
   position: fixed;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
   background: var(--ink);
   color: var(--cream);
   padding: 14px 22px;
@@ -2693,13 +2778,81 @@ h1 em, h2 em, h3 em {
   align-items: center;
   gap: 10px;
   border: 1px solid rgba(217, 232, 106, 0.3);
-  animation: toastIn 0.24s var(--ease-snappy);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
   max-width: 90vw;
 }
 
-@keyframes toastIn {
-  from { opacity: 0; transform: translate(-50%, 16px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+.toast-notice[data-visible="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   HERO CHOREOGRAPHY & PRESS POLISH (choreograph + emil-design-eng)
+   ========================================================================== */
+@keyframes heroLeadIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes heroSupportIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes heroPhotoIn {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes heroFadeOnly {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.hero-copy .eyebrow {
+  animation: heroFadeOnly 320ms var(--ease-out) both;
+}
+
+.hero-copy h1 {
+  animation: heroLeadIn 420ms var(--ease-out) both;
+}
+
+.hero-copy p {
+  animation: heroSupportIn 380ms var(--ease-out) 60ms both;
+}
+
+.hero-actions {
+  animation: heroSupportIn 360ms var(--ease-out) 110ms both;
+}
+
+.hero-photo {
+  animation: heroPhotoIn 420ms var(--ease-out) 80ms both;
+}
+
+.item-stepper {
+  transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+
+@starting-style {
+  .item-stepper {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.lang-toggle-btn:active,
+.theme-toggle-btn:active,
+.service-btn:active:not(:disabled),
+.gallery-option-chip:active,
+.gallery-add-btn:active,
+.cart-clear-btn:active,
+.item-share-btn:active,
+.item-ar-btn:active,
+.gallery-ar-btn:active,
+.ar-launch-btn:active {
+  transform: scale(0.97);
 }
 
 /* ==========================================================================
@@ -3205,6 +3358,7 @@ h1 em, h2 em, h3 em {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .cart-clear-btn {
@@ -3457,8 +3611,17 @@ h1 em, h2 em, h3 em {
   border: 1px solid var(--border);
   overflow: hidden;
   position: relative;
-  animation: galleryCardPop 240ms var(--ease-out);
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out);
   margin: auto;
+}
+
+@starting-style {
+  .ar-modal-card {
+    opacity: 0;
+    transform: scale(0.94) translateY(12px);
+  }
 }
 
 .ar-modal-header {

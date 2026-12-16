@@ -124,11 +124,15 @@ export default function HomeClientSection({
         estimatedWaitTime={estimatedWaitTime}
       />
 
-      {toastMessage && (
-        <div className="toast-notice" role="status" aria-live="polite">
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <div
+        className="toast-notice"
+        data-visible={toastMessage ? 'true' : 'false'}
+        role="status"
+        aria-live="polite"
+        aria-hidden={!toastMessage}
+      >
+        <span>{toastMessage}</span>
+      </div>
     </>
   )
 }

@@ -76,11 +76,13 @@ export default function CustomerOrderTracker({ latestOrder }: CustomerOrderTrack
           <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {(latestOrder.items || []).map((it) => (
-                <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                  <span>
+                <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, fontSize: '0.9rem' }}>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     <strong>{it.quantity}x</strong> {it.name_snapshot}
                   </span>
-                  <span>{formatCop((it.price_cop_snapshot || 0) * (it.quantity || 1))}</span>
+                  <span style={{ flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    {formatCop((it.price_cop_snapshot || 0) * (it.quantity || 1))}
+                  </span>
                 </div>
               ))}
             </div>

@@ -68,9 +68,103 @@ export default function OrderCart({
   const hasContent = totalItems > 0 || effectiveOrders.length > 0
   const drawerOpen = isOpen && hasContent
 
+  const overlayRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const dragStateRef = useRef<{
+    pointerId: number | null
+    startX: number
+    startY: number
+    startTime: number
+    lastX: number
+    lockedAxis: 'x' | 'y' | null
+  }>({ pointerId: null, startX: 0, startY: 0, startTime: 0, lastX: 0, lockedAxis: null })
+
+  function resetDrawerDragStyles() {
+    const dialog = dialogRef.current
+    const overlay = overlayRef.current
+    if (dialog) {
+      delete dialog.dataset.swiping
+      dialog.style.transform = ''
+    }
+    if (overlay) {
+      delete overlay.dataset.swiping
+      overlay.style.opacity = ''
+    }
+  }
+
+  function handleDrawerPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('input, textarea, select, button, a')) return
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      lastX: e.clientX,
+      lockedAxis: null,
+    }
+  }
+
+  function handleDrawerPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const state = dragStateRef.current
+    if (state.pointerId !== e.pointerId) return
+    const dx = e.clientX - state.startX
+    const dy = e.clientY - state.startY
+
+    if (!state.lockedAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      if (Math.abs(dy) > Math.abs(dx)) {
+        state.lockedAxis = 'y'
+        return
+      }
+      state.lockedAxis = 'x'
+      dialogRef.current?.setPointerCapture?.(e.pointerId)
+    }
+
+    if (state.lockedAxis !== 'x') return
+    state.lastX = e.clientX
+
+    const dialog = dialogRef.current
+    const overlay = overlayRef.current
+    if (!dialog) return
+
+    const clampedX = dx < 0 ? dx * 0.2 : dx
+    dialog.dataset.swiping = 'true'
+    dialog.style.transform = `translate3d(${clampedX}px, 0, 0)`
+
+    if (overlay) {
+      overlay.dataset.swiping = 'true'
+      const width = dialog.offsetWidth || 360
+      const progress = Math.min(1, Math.max(0, clampedX / width))
+      overlay.style.opacity = String(1 - progress * 0.75)
+    }
+  }
+
+  function handleDrawerPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    const state = dragStateRef.current
+    if (state.pointerId !== e.pointerId) return
+    state.pointerId = null
+
+    if (state.lockedAxis !== 'x') {
+      state.lockedAxis = null
+      return
+    }
+    state.lockedAxis = null
+
+    const dialog = dialogRef.current
+    const dx = Math.max(0, state.lastX - state.startX)
+    const elapsed = Math.max(1, performance.now() - state.startTime)
+    const velocity = dx / elapsed
+    const width = dialog?.offsetWidth || 360
+
+    resetDrawerDragStyles()
+    if (dx > width * 0.35 || velocity > 0.45) {
+      setIsOpen(false)
+    }
+  }
 
   const [prevHasContent, setPrevHasContent] = useState(hasContent)
   if (prevHasContent !== hasContent) {
@@ -396,13 +490,22 @@ export default function OrderCart({
 
       {drawerOpen && (
         <div
+          ref={overlayRef}
           className="cart-modal-overlay"
           role="dialog"
           aria-modal="true"
           aria-label={isInsideTable ? t('cart_dialog_table_aria') : t('cart_dialog_delivery_aria')}
           onClick={() => setIsOpen(false)}
         >
-          <div ref={dialogRef} className="cart-modal-dialog" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={dialogRef}
+            className="cart-modal-dialog"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={handleDrawerPointerDown}
+            onPointerMove={handleDrawerPointerMove}
+            onPointerUp={handleDrawerPointerEnd}
+            onPointerCancel={handleDrawerPointerEnd}
+          >
             <div className="cart-modal-header">
               <div>
                 <span className="eyebrow">
