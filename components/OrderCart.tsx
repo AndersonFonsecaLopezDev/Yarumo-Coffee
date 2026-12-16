@@ -553,8 +553,9 @@ export default function OrderCart({
                     gap: 8,
                     padding: '8px 12px',
                     margin: '0 0 12px',
-                    background: 'var(--surface-muted, rgba(0,0,0,0.03))',
-                    borderRadius: 8,
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 10,
                     fontSize: '0.82rem',
                     color: 'var(--text-muted)',
                   }}

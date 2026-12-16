@@ -15,7 +15,7 @@ export default function TableServiceSection({
   onToastNotice,
   estimatedWaitTime,
 }: TableServiceSectionProps) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const [supabase] = useState(() => createClient())
   const [table, setTable] = useState<{ id: string; label: string } | null>(null)
   const [mesaToken, setMesaToken] = useState<string | null>(null)
@@ -134,9 +134,9 @@ export default function TableServiceSection({
   if (mesaToken && !table && networkError) {
     return (
       <section className="service" id="servicio-mesa" aria-label={t('service_notice_aria')}>
-        <div className="service-card" style={{ borderLeft: '4px solid var(--amber, #f59e0b)' }}>
+        <div className="service-card service-card-warning">
           <div className="service-info">
-            <span className="eyebrow" style={{ color: 'var(--amber, #f59e0b)' }}>
+            <span className="eyebrow">
               {t('service_notice_aria')}
             </span>
             <h2>{t('cart_err_connection')}</h2>
@@ -151,8 +151,8 @@ export default function TableServiceSection({
                 void verifyTableToken(mesaToken, () => true)
               }}
             >
-              <span>↻</span>
-              <span>Reintentar</span>
+              <span aria-hidden="true">↻</span>
+              <span>{language === 'en' ? 'Retry' : 'Reintentar'}</span>
             </button>
           </div>
         </div>
@@ -164,9 +164,9 @@ export default function TableServiceSection({
   if (mesaToken && !table) {
     return (
       <section className="service" id="servicio-mesa" aria-label={t('service_notice_aria')}>
-        <div className="service-card" style={{ borderLeft: '4px solid var(--amber, #f59e0b)' }}>
+        <div className="service-card service-card-warning">
           <div className="service-info">
-            <span className="eyebrow" style={{ color: 'var(--amber, #f59e0b)' }}>
+            <span className="eyebrow">
               {t('service_qr_invalid_title')}
             </span>
             <h2>{t('service_qr_invalid_heading')}</h2>
