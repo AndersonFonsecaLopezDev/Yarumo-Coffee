@@ -291,7 +291,6 @@ button {
   font-weight: 700;
   font-size: var(--text-sm);
   z-index: 1000;
-  transition: top var(--transition-fast);
 }
 
 .skip-link:focus {
@@ -646,7 +645,7 @@ h1 em, h2 em, h3 em {
   font-weight: 800;
   font-size: var(--text-sm);
   box-shadow: var(--shadow-lime);
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  transition: transform var(--transition-fast);
 }
 
 .hero-cta:hover {
@@ -674,14 +673,16 @@ h1 em, h2 em, h3 em {
   overflow: hidden;
   box-shadow: 14px 18px 0 rgba(239, 128, 91, 0.45);
   transform: rotate(1.2deg);
-  transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+  transition: transform var(--transition-normal);
   margin: 0;
   background: #18362f;
 }
 
-.hero-photo:hover {
-  transform: rotate(0deg) scale(1.02);
-  box-shadow: 16px 22px 0 rgba(239, 128, 91, 0.6);
+@media (hover: hover) and (pointer: fine) {
+  .hero-photo:hover {
+    transform: rotate(0deg) scale(1.02);
+    box-shadow: 16px 22px 0 rgba(239, 128, 91, 0.6);
+  }
 }
 
 .hero-photo img {
@@ -790,13 +791,15 @@ h1 em, h2 em, h3 em {
   transition: transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
 }
 
-.service-btn:hover:not(:disabled) {
-  background: rgba(24, 54, 47, 0.06);
-  transform: translateY(-1px);
-}
+@media (hover: hover) and (pointer: fine) {
+  .service-btn:hover:not(:disabled) {
+    background: rgba(24, 54, 47, 0.06);
+    transform: translateY(-1px);
+  }
 
-:root[data-theme="dark"] .service-btn:hover:not(:disabled) {
-  background: rgba(247, 241, 232, 0.1);
+  :root[data-theme="dark"] .service-btn:hover:not(:disabled) {
+    background: rgba(247, 241, 232, 0.1);
+  }
 }
 
 .service-btn.primary {
@@ -806,10 +809,12 @@ h1 em, h2 em, h3 em {
   box-shadow: var(--shadow-orange);
 }
 
-.service-btn.primary:hover:not(:disabled) {
-  background: #e06c45;
-  border-color: #e06c45;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .service-btn.primary:hover:not(:disabled) {
+    background: #e06c45;
+    border-color: #e06c45;
+    transform: translateY(-1px);
+  }
 }
 
 .service-btn:disabled {
@@ -823,15 +828,14 @@ h1 em, h2 em, h3 em {
 }
 
 .skeleton-pulse {
-  background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-highlight) 50%, var(--skeleton-base) 75%);
-  background-size: 200% 100%;
-  animation: skeletonPulse 1.6s infinite ease-in-out;
+  background: var(--skeleton-highlight);
+  animation: skeletonPulse 1.4s infinite ease-in-out;
   border-radius: var(--radius-sm);
 }
 
 @keyframes skeletonPulse {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
 .service-skeleton .sk-eyebrow {
@@ -1315,7 +1319,7 @@ h1 em, h2 em, h3 em {
   flex-direction: column;
   height: 100%;
   box-shadow: var(--shadow-sm);
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
   position: relative;
 }
 
@@ -1447,11 +1451,13 @@ h1 em, h2 em, h3 em {
   cursor: pointer;
 }
 
-.item-fav-btn:hover {
-  transform: scale(1.14);
-  color: #e53e3e;
-  border-color: rgba(229, 62, 62, 0.4);
-  background: var(--surface-card);
+@media (hover: hover) and (pointer: fine) {
+  .item-fav-btn:hover {
+    transform: scale(1.14);
+    color: #e53e3e;
+    border-color: rgba(229, 62, 62, 0.4);
+    background: var(--surface-card);
+  }
 }
 
 .item-fav-btn.is-favorite {
@@ -1460,9 +1466,11 @@ h1 em, h2 em, h3 em {
   color: #e53e3e;
 }
 
-.item-fav-btn.is-favorite:hover {
-  transform: scale(1.18);
-  background: color-mix(in srgb, #e53e3e 20%, var(--surface-card));
+@media (hover: hover) and (pointer: fine) {
+  .item-fav-btn.is-favorite:hover {
+    transform: scale(1.18);
+    background: color-mix(in srgb, #e53e3e 20%, var(--surface-card));
+  }
 }
 
 .item-fav-btn .fav-heart-icon {
@@ -1700,7 +1708,7 @@ h1 em, h2 em, h3 em {
   min-height: 54px;
   border: none;
   cursor: pointer;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  transition: transform var(--transition-fast);
   animation: floatIn 240ms var(--ease-out);
 }
 
@@ -1884,10 +1892,12 @@ h1 em, h2 em, h3 em {
   transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
-.cart-modal-close:hover {
-  background: var(--border);
-  color: var(--text);
-  transform: scale(1.05);
+@media (hover: hover) and (pointer: fine) {
+  .cart-modal-close:hover {
+    background: var(--border);
+    color: var(--text);
+    transform: scale(1.05);
+  }
 }
 
 .cart-modal-body {
@@ -2474,9 +2484,11 @@ h1 em, h2 em, h3 em {
   right: 12px;
 }
 
-.gallery-nav-btn:hover {
-  transform: translateY(-50%) scale(1.1);
-  background: rgba(15, 23, 20, 0.9);
+@media (hover: hover) and (pointer: fine) {
+  .gallery-nav-btn:hover {
+    transform: translateY(-50%) scale(1.1);
+    background: rgba(15, 23, 20, 0.9);
+  }
 }
 
 .gallery-counter-pill {
@@ -3674,9 +3686,11 @@ h1 em, h2 em, h3 em {
   transition: transform var(--transition-fast), background var(--transition-fast);
 }
 
-.ar-modal-close-btn:hover {
-  transform: scale(1.06);
-  background: color-mix(in srgb, var(--ink) 10%, var(--surface-card-warm));
+@media (hover: hover) and (pointer: fine) {
+  .ar-modal-close-btn:hover {
+    transform: scale(1.06);
+    background: color-mix(in srgb, var(--ink) 10%, var(--surface-card-warm));
+  }
 }
 
 .ar-stage {
