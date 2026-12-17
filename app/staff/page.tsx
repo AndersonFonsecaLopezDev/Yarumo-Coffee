@@ -52,9 +52,9 @@ type StaffTab =
   | 'menu'
   | 'categories'
   | 'promotions'
+  | 'recommendations'
   | 'qr'
   | 'users'
-  | 'recommendations'
   | 'settings'
   | 'help'
 
@@ -63,9 +63,9 @@ const VALID_STAFF_TABS: StaffTab[] = [
   'menu',
   'categories',
   'promotions',
+  'recommendations',
   'qr',
   'users',
-  'recommendations',
   'settings',
   'help',
 ]
@@ -918,23 +918,23 @@ export default function StaffPage() {
           <button type="button" role="tab" data-tab="promotions" aria-selected={tab === 'promotions'} className={tab === 'promotions' ? 'active' : ''} onClick={() => handleSelectTab('promotions')}>
             Promociones ({promotions.length})
           </button>
-          <button type="button" role="tab" data-tab="qr" aria-selected={tab === 'qr'} className={tab === 'qr' ? 'active' : ''} onClick={() => handleSelectTab('qr')}>
-            Mesas y QR ({tables.length})
-          </button>
           <button type="button" role="tab" data-tab="recommendations" aria-selected={tab === 'recommendations'} className={tab === 'recommendations' ? 'active' : ''} onClick={() => handleSelectTab('recommendations')}>
             Opiniones ({recommendations.length})
           </button>
-          <button type="button" role="tab" data-tab="settings" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'active' : ''} onClick={() => handleSelectTab('settings')}>
-            Ajustes
-          </button>
-          <button type="button" role="tab" data-tab="help" aria-selected={tab === 'help'} className={tab === 'help' ? 'active' : ''} onClick={() => handleSelectTab('help')}>
-            Ayuda
+          <button type="button" role="tab" data-tab="qr" aria-selected={tab === 'qr'} className={tab === 'qr' ? 'active' : ''} onClick={() => handleSelectTab('qr')}>
+            Mesas y QR ({tables.length})
           </button>
           {(role === 'owner' || role === 'manager') && (
             <button type="button" role="tab" data-tab="users" aria-selected={tab === 'users'} className={tab === 'users' ? 'active' : ''} onClick={() => handleSelectTab('users')}>
               Usuarios
             </button>
           )}
+          <button type="button" role="tab" data-tab="settings" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'active' : ''} onClick={() => handleSelectTab('settings')}>
+            Ajustes
+          </button>
+          <button type="button" role="tab" data-tab="help" aria-selected={tab === 'help'} className={tab === 'help' ? 'active' : ''} onClick={() => handleSelectTab('help')}>
+            Ayuda
+          </button>
         </nav>
       </div>
 
@@ -969,11 +969,14 @@ export default function StaffPage() {
         {tab === 'promotions' && (
           <PromotionsTab promotions={promotions} items={items} onRefresh={load} />
         )}
+        {tab === 'recommendations' && (
+          <RecommendationsTab recommendations={recommendations} onRefresh={load} />
+        )}
         {tab === 'qr' && (
           <QrTab tables={tables} />
         )}
-        {tab === 'recommendations' && (
-          <RecommendationsTab recommendations={recommendations} onRefresh={load} />
+        {tab === 'users' && (role === 'owner' || role === 'manager') && (
+          <UserAdmin />
         )}
         {tab === 'settings' && (
           settingsLoaded ? (
@@ -993,9 +996,6 @@ export default function StaffPage() {
         )}
         {tab === 'help' && (
           <HelpTab />
-        )}
-        {tab === 'users' && (role === 'owner' || role === 'manager') && (
-          <UserAdmin />
         )}
       </main>
     </div>
