@@ -20,7 +20,7 @@ export function SettingsCard({
   testId,
 }: SettingsCardProps) {
   return (
-    <section className="card settings-card" data-testid={testId}>
+    <section className="settings-card" data-testid={testId}>
       <div className="settings-card-header">
         <h3>{title}</h3>
         {description && <p className="settings-card-desc">{description}</p>}

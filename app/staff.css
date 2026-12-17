@@ -135,7 +135,7 @@
 
 /* Inputs de texto, número, selects y textareas */
 .input,
-.staff input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"])),
+.staff input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not([type="color"])),
 .staff select,
 .staff textarea {
   width: 100%;
@@ -4267,17 +4267,39 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
+.settings-color-row .input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.staff .settings-color-swatch,
 .settings-color-swatch {
   width: 44px;
-  height: 40px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  height: 44px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
   cursor: pointer;
-  background: transparent;
-  flex-shrink: 0;
+  background: var(--surface-card-warm);
+  flex: 0 0 44px;
+  box-sizing: border-box;
+}
+
+.settings-color-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.settings-color-swatch::-webkit-color-swatch {
+  border: none;
+  border-radius: 6px;
+}
+
+.settings-color-swatch::-moz-color-swatch {
+  border: none;
+  border-radius: 6px;
 }
 
 @media (max-width: 640px) {
