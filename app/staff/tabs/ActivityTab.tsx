@@ -336,7 +336,7 @@ export default function ActivityTab({
         {(filters.type === 'all' || filters.type === 'requests') && filteredRequests.length > 0 && (
           <div>
             <h3 style={{ fontSize: '1.1rem', margin: '0 0 12px', color: 'var(--orange)' }}>
-              🛎️ Llamados y Cuentas ({filteredRequests.length})
+              Llamados y Cuentas ({filteredRequests.length})
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
               {filteredRequests.map((req) => {
@@ -410,13 +410,11 @@ export default function ActivityTab({
         {(filters.type === 'all' || filters.type === 'orders') && (
           <div>
             <h3 style={{ fontSize: '1.1rem', margin: '0 0 12px' }}>
-              ☕ Comandas de Pedidos ({filteredOrders.length})
+              Comandas de Pedidos ({filteredOrders.length})
             </h3>
             {filteredOrders.length === 0 ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
-                  No hay pedidos que coincidan con los filtros seleccionados.
-                </p>
+              <div className="activity-empty-state">
+                <p>No hay pedidos que coincidan con los filtros seleccionados.</p>
                 <button
                   type="button"
                   className="btn btn-sm btn-outline"

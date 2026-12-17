@@ -81,7 +81,6 @@ export default function ActivityFilters({
             className={`segmented-btn ${filters.type === 'orders' ? 'active' : ''}`}
             onClick={() => setFilter('type', 'orders')}
           >
-            <span className="seg-emoji">☕ </span>
             <span>Comandas ({activeOrdersCount})</span>
           </button>
           <button
@@ -89,7 +88,6 @@ export default function ActivityFilters({
             className={`segmented-btn ${filters.type === 'requests' ? 'active' : ''}`}
             onClick={() => setFilter('type', 'requests')}
           >
-            <span className="seg-emoji">🛎️ </span>
             <span>Solicitudes ({pendingRequestsCount})</span>
           </button>
         </div>

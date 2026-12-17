@@ -223,22 +223,32 @@ export default function DailySalesReport({
 
           <button
             type="button"
-            className="btn btn-sm btn-outline"
+            className="btn btn-sm btn-outline daily-sales-action-btn"
             onClick={() => setShowPrintPreview(true)}
             disabled={loading}
             id="btn-print-daily-sales"
           >
-            🖨️ Imprimir reporte
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="6 9 6 2 18 2 18 9" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect x="6" y="14" width="12" height="8" />
+            </svg>
+            <span>Imprimir reporte</span>
           </button>
 
           <button
             type="button"
-            className="btn btn-sm btn-outline"
+            className="btn btn-sm btn-outline daily-sales-action-btn"
             onClick={handleDownloadCsv}
             disabled={loading}
             id="btn-export-daily-sales-csv"
           >
-            ⬇️ CSV
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>CSV</span>
           </button>
         </div>
       </div>
@@ -277,7 +287,7 @@ export default function DailySalesReport({
             </div>
 
             <div className="daily-sales-kpi-card" data-testid="kpi-cash-sales">
-              <span className="kpi-label">💵 Efectivo</span>
+              <span className="kpi-label">Efectivo</span>
               <strong className="kpi-value">{formatCop(effective.by_method.cash.total_cop)}</strong>
               <small className="kpi-meta">
                 {effective.by_method.cash.count} {effective.by_method.cash.count === 1 ? 'comanda' : 'comandas'}
@@ -285,7 +295,7 @@ export default function DailySalesReport({
             </div>
 
             <div className="daily-sales-kpi-card" data-testid="kpi-transfer-sales">
-              <span className="kpi-label">📲 Transferencia</span>
+              <span className="kpi-label">Transferencia</span>
               <strong className="kpi-value">{formatCop(effective.by_method.transfer.total_cop)}</strong>
               <small className="kpi-meta">
                 {effective.by_method.transfer.count}{' '}
@@ -294,7 +304,7 @@ export default function DailySalesReport({
             </div>
 
             <div className="daily-sales-kpi-card" data-testid="kpi-card-sales">
-              <span className="kpi-label">💳 Tarjeta</span>
+              <span className="kpi-label">Tarjeta</span>
               <strong className="kpi-value">{formatCop(effective.by_method.card.total_cop)}</strong>
               <small className="kpi-meta">
                 {effective.by_method.card.count} {effective.by_method.card.count === 1 ? 'comanda' : 'comandas'}
@@ -303,7 +313,7 @@ export default function DailySalesReport({
 
             {hasUnset && (
               <div className="daily-sales-kpi-card is-warning" data-testid="kpi-unset-sales">
-                <span className="kpi-label">⚠️ Sin definir</span>
+                <span className="kpi-label">Sin definir</span>
                 <strong className="kpi-value">{formatCop(effective.by_method.unset.total_cop)}</strong>
                 <small className="kpi-meta">
                   {effective.by_method.unset.count}{' '}
