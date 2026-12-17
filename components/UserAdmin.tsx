@@ -159,6 +159,8 @@ export default function UserAdmin() {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
         <input
           type="search"
+          enterKeyHint="search"
+          aria-label="Buscar usuario por nombre o correo"
           placeholder="Buscar por nombre o correo..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -166,6 +168,7 @@ export default function UserAdmin() {
           style={{ flex: 1, minWidth: 200 }}
         />
         <select
+          aria-label="Filtrar usuarios por rol"
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value as 'all' | 'owner' | 'manager' | 'staff')}
           className="input"
@@ -176,8 +179,8 @@ export default function UserAdmin() {
           <option value="manager">Manager</option>
           <option value="staff">Staff</option>
         </select>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          Mostrando {filteredUsers.length} de {users.length} usuarios
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+          Mostrando {filteredUsers.length} de {users.length} {users.length === 1 ? 'usuario' : 'usuarios'}
         </span>
       </div>
 

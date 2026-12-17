@@ -30,7 +30,7 @@
   cursor: pointer;
   line-height: 1.25;
   text-decoration: none;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
   white-space: nowrap;
 }
 
@@ -271,7 +271,7 @@
   color: var(--text);
   margin-right: 12px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .staff input[type="file"]::file-selector-button:hover {
@@ -411,6 +411,7 @@
 
 .login-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 36px 20px;
@@ -583,7 +584,7 @@
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-  transition: all 0.2s ease;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .google-auth-button:hover:not(:disabled) {
@@ -711,7 +712,7 @@
   justify-content: center;
   gap: 10px;
   box-shadow: 0 8px 24px rgba(24, 54, 47, 0.22);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, opacity 160ms ease;
 }
 
 .login-submit-button:hover:not(:disabled) {
@@ -775,8 +776,9 @@
 .staff {
   width: min(1200px, 100%);
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 36px 28px 72px;
+  padding: calc(36px + env(safe-area-inset-top, 0px)) 28px calc(72px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Redesigned Staff Header (Hostelería & SaaS Premium) */
@@ -911,7 +913,7 @@
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
   white-space: nowrap;
   box-sizing: border-box;
 }
@@ -1150,7 +1152,7 @@
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease;
   box-shadow: 0 6px 16px rgba(239, 128, 91, 0.3);
 }
 
@@ -1204,7 +1206,7 @@
   padding: 4px 10px;
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .btn-remove-preview:hover {
@@ -1313,6 +1315,7 @@
 .manual-order-dialog {
   width: min(960px, 100%);
   height: min(840px, 94vh);
+  height: min(840px, 94dvh);
   background: var(--surface-card);
   border: 1px solid var(--border);
   border-radius: 22px;
@@ -1374,7 +1377,7 @@
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .manual-order-tab-btn.active {
@@ -1555,7 +1558,7 @@
   border-radius: 10px;
   background: var(--surface-card);
   border: 1px solid var(--border);
-  transition: all 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
   gap: 8px;
 }
 
@@ -1648,7 +1651,7 @@
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .btn-manual-add:hover {
@@ -1849,7 +1852,7 @@
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, opacity 160ms ease;
   box-shadow: 0 6px 18px rgba(239, 128, 91, 0.35);
   white-space: nowrap;
 }
@@ -1875,6 +1878,7 @@
   .manual-order-dialog {
     width: 100%;
     height: 94vh;
+    height: 94dvh;
     border-radius: 18px;
   }
 
@@ -1894,6 +1898,7 @@
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .manual-order-col-catalog {
@@ -2139,7 +2144,7 @@
   border: 1px solid var(--border);
   background: var(--surface-card);
   color: var(--text);
-  transition: all 0.2s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
   line-height: 1;
 }
 
@@ -2209,7 +2214,7 @@
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, opacity 160ms ease;
   box-shadow: 0 2px 8px rgba(43, 127, 255, 0.25);
 }
 
@@ -2295,7 +2300,7 @@
     overscroll-behavior: contain;
   }
 }
-.menu-form.is-editing { border-left: 4px solid var(--orange); background: var(--surface-card-warm); box-shadow: 0 14px 36px rgba(239, 128, 91, .12); }
+.menu-form.is-editing { border-color: var(--orange); background: var(--surface-card-warm); box-shadow: 0 14px 36px rgba(239, 128, 91, .12); }
 .menu-form h3 { margin: 0 0 8px; font-size: 25px; }
 .menu-form input, .menu-form textarea, .menu-form select { width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 12px 13px; background: var(--surface-card-warm); color: var(--text); font-size: 13px; font-family: inherit; outline: none; }
 .menu-form textarea { min-height: 92px; resize: vertical; }
@@ -2411,7 +2416,7 @@
 /* Staff Alerts / Toast Stack */
 .staff-alerts-container {
   position: fixed;
-  top: 24px;
+  top: calc(24px + env(safe-area-inset-top, 0px));
   right: 24px;
   z-index: 350;
   display: flex;
@@ -2435,24 +2440,27 @@
   gap: 12px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  animation: toastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out);
 }
 
-@keyframes toastSlideIn {
-  from {
+@starting-style {
+  .staff-toast-item {
     opacity: 0;
-    transform: translateX(40px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translate3d(28px, 0, 0) scale(0.96);
   }
 }
 
-.staff-toast-item:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+.staff-toast-item:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .staff-toast-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+  }
 }
 
 .staff-toast-item.toast-type-order {
@@ -2478,9 +2486,11 @@
 
 .toast-content {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 .toast-title {
@@ -2597,7 +2607,7 @@
   color: var(--text);
   border: 1.5px solid var(--border);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .button-secondary:hover:not(:disabled) {
@@ -3517,7 +3527,7 @@
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3604,7 +3614,7 @@
 /* Barra flotante de acciones masivas */
 .bulk-actions-floating-bar {
   position: sticky;
-  bottom: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   left: 0;
   right: 0;
   z-index: 50;
@@ -3618,17 +3628,15 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
-  animation: slideUp 200ms ease-out;
+  opacity: 1;
+  transform: translateY(0);
+  transition: transform 200ms var(--ease-out), opacity 200ms var(--ease-out);
 }
 
-@keyframes slideUp {
-  from {
-    transform: translateY(20px);
+@starting-style {
+  .bulk-actions-floating-bar {
+    transform: translateY(16px);
     opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
   }
 }
 
@@ -3648,6 +3656,7 @@
 .staff-table-container {
   width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-card);
@@ -3661,7 +3670,7 @@
 }
 
 .staff-table th {
-  background: var(--surface-sunken, rgba(0, 0, 0, 0.03));
+  background: var(--surface);
   padding: 12px 14px;
   font-weight: 600;
   color: var(--text-muted);
@@ -3673,6 +3682,7 @@
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 .staff-table tbody tr:hover {
@@ -3702,9 +3712,11 @@
   gap: 4px;
   font-size: 0.75rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   padding: 3px 8px;
   border-radius: 6px;
-  background: var(--surface-sunken, #f1f5f9);
+  background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--text-muted);
 }
 
@@ -3740,19 +3752,19 @@
   width: 100%;
   max-width: 600px;
   max-height: 85vh;
+  max-height: 85dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 20px 20px 0 0;
-  padding: 20px;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.2);
-  animation: slideSheet 200ms ease-out;
+  transform: translate3d(0, 0, 0);
+  transition: transform 280ms var(--ease-drawer);
 }
 
-@keyframes slideSheet {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
+@starting-style {
+  .bottom-sheet-content {
+    transform: translate3d(0, 100%, 0);
   }
 }
 
@@ -3837,7 +3849,7 @@
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .btn-refresh-data:hover,
@@ -3957,7 +3969,7 @@
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  transition: all 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .btn-view-menu:hover {
@@ -4603,6 +4615,28 @@
 @media (max-width: 900px) {
   .user-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (pointer: coarse) {
+  .staff-layout-root input,
+  .staff-layout-root textarea,
+  .staff-layout-root select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-badge.waiting-delayed,
+  .table-activity-card.highlight-pulse {
+    animation: none;
+  }
+
+  .staff-toast-item,
+  .bulk-actions-floating-bar,
+  .bottom-sheet-content {
+    transition: opacity 150ms ease;
+    transform: none;
   }
 }
 
