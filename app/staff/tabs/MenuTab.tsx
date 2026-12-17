@@ -700,19 +700,9 @@ export default function MenuTab({
                 return (
                   <div
                     key={item.id}
-                    className="card"
-                    style={{
-                      padding: 14,
-                      background: isSelected ? 'rgba(24, 54, 47, 0.05)' : 'var(--surface-card)',
-                      borderRadius: 12,
-                      border: isSelected ? '1.5px solid var(--brand-dark, #18362f)' : '1px solid var(--border)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12,
-                    }}
+                    className={`card staff-menu-item-card${isSelected ? ' is-selected' : ''}`}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div className="staff-menu-item-info">
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -734,20 +724,20 @@ export default function MenuTab({
                           ☕
                         </div>
                       )}
-                      <div>
+                      <div className="staff-menu-item-meta">
                         <strong>{item.name}</strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        <div className="staff-menu-item-sub">
                           {formatCop(item.price_cop)} · {item.category}
                         </div>
                         {item.description && (
-                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2, maxWidth: 360 }}>
+                          <div className="staff-menu-item-desc">
                             {item.description}
                           </div>
                         )}
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <div className="staff-menu-item-actions">
                       <button
                         type="button"
                         className="btn btn-sm btn-outline"
@@ -763,7 +753,7 @@ export default function MenuTab({
                         onClick={() => toggleAvailability(item)}
                         title="Cambio rápido de disponibilidad"
                       >
-                        {item.available ? 'Disponible' : 'Agotado hoy'}
+                        {item.available ? 'Disponible' : 'Agotado'}
                       </button>
                       <button type="button" className="btn btn-sm btn-outline" onClick={() => editItem(item)}>
                         Editar
