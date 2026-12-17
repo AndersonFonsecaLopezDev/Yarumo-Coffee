@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SITE_URL } from '@/lib/site-url'
+import { checkPersistentRateLimit, extractClientIp } from '@/lib/rate-limit'
+import { recordAuditLog } from '@/lib/audit-log'
 
 const roles = ['owner', 'manager', 'staff'] as const
 
@@ -31,6 +33,40 @@ const DeleteUserSchema = z.object({
 })
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' }
+const ADMIN_READ_LIMIT = { windowSeconds: 60, maxRequests: 40, prefix: 'rate_limit:admin_users_read' } as const
+const ADMIN_WRITE_LIMIT = { windowSeconds: 60, maxRequests: 20, prefix: 'rate_limit:admin_users_write' } as const
+
+async function enforceAdminRateLimit(
+  request: NextRequest,
+  scope: 'read' | 'write',
+): Promise<{ ip: string; response?: NextResponse }> {
+  const ip = extractClientIp(request.headers)
+  const cfg = scope === 'read' ? ADMIN_READ_LIMIT : ADMIN_WRITE_LIMIT
+  const { allowed, retryAfter } = await checkPersistentRateLimit(`admin_users_${scope}:${ip}`, null, {
+    ...cfg,
+    policy: 'fail-open',
+  })
+
+  if (!allowed) {
+    const waitSeconds = retryAfter || cfg.windowSeconds
+    await recordAuditLog({
+      action: `admin_users.${request.method.toLowerCase()}.rate_limited`,
+      resourceType: 'admin_users',
+      status: 'rate_limited',
+      ipAddress: ip,
+      metadata: { method: request.method, scope, retryAfter: waitSeconds },
+    })
+    return {
+      ip,
+      response: NextResponse.json(
+        { error: `Demasiadas solicitudes. Espera ${waitSeconds} segundos antes de reintentar.` },
+        { status: 429, headers: { ...NO_STORE_HEADERS, 'Retry-After': String(waitSeconds) } },
+      ),
+    }
+  }
+
+  return { ip }
+}
 
 async function authorize() {
   const supabase = await createClient()
@@ -87,9 +123,20 @@ function sameOrigin(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const rateCheck = await enforceAdminRateLimit(request, 'read')
+  if (rateCheck.response) return rateCheck.response
+  const ip = rateCheck.ip
+
   try {
     const auth = await authorize()
     if ('error' in auth) {
+      await recordAuditLog({
+        action: 'admin_users.list.denied',
+        resourceType: 'admin_users',
+        status: 'denied',
+        ipAddress: ip,
+        metadata: { statusCode: auth.status, reason: auth.error },
+      })
       return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE_HEADERS })
     }
 
@@ -158,13 +205,31 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const rateCheck = await enforceAdminRateLimit(request, 'write')
+  if (rateCheck.response) return rateCheck.response
+  const ip = rateCheck.ip
+
   if (!sameOrigin(request)) {
+    await recordAuditLog({
+      action: 'admin_users.create.origin_denied',
+      resourceType: 'admin_users',
+      status: 'denied',
+      ipAddress: ip,
+      metadata: { origin: request.headers.get('origin') },
+    })
     return NextResponse.json({ error: 'Origen no permitido' }, { status: 403, headers: NO_STORE_HEADERS })
   }
 
   try {
     const auth = await authorize()
     if ('error' in auth) {
+      await recordAuditLog({
+        action: 'admin_users.create.denied',
+        resourceType: 'admin_users',
+        status: 'denied',
+        ipAddress: ip,
+        metadata: { statusCode: auth.status, reason: auth.error },
+      })
       return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE_HEADERS })
     }
 
@@ -184,6 +249,16 @@ export async function POST(request: NextRequest) {
     const { email, password, displayName, role } = parsed.data
 
     if (!canAssignRole(auth.role, role)) {
+      await recordAuditLog({
+        actorId: auth.user.id,
+        actorEmail: auth.user.email,
+        actorRole: auth.role,
+        action: 'admin_users.create.privilege_escalation_denied',
+        resourceType: 'admin_users',
+        status: 'denied',
+        ipAddress: ip,
+        metadata: { attemptedRole: role, targetEmail: email.toLowerCase() },
+      })
       return NextResponse.json(
         { error: 'Solo un owner puede asignar el rol owner' },
         { status: 403, headers: NO_STORE_HEADERS },
@@ -219,6 +294,18 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    await recordAuditLog({
+      actorId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.role,
+      action: 'admin_users.created',
+      resourceType: 'admin_users',
+      resourceId: created.data.user.id,
+      status: 'success',
+      ipAddress: ip,
+      metadata: { targetEmail: email.toLowerCase(), role, displayName },
+    })
+
     return NextResponse.json({ id: created.data.user.id }, { status: 201, headers: NO_STORE_HEADERS })
   } catch (err) {
     Sentry.captureException(err)
@@ -227,13 +314,31 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const rateCheck = await enforceAdminRateLimit(request, 'write')
+  if (rateCheck.response) return rateCheck.response
+  const ip = rateCheck.ip
+
   if (!sameOrigin(request)) {
+    await recordAuditLog({
+      action: 'admin_users.update.origin_denied',
+      resourceType: 'admin_users',
+      status: 'denied',
+      ipAddress: ip,
+      metadata: { origin: request.headers.get('origin') },
+    })
     return NextResponse.json({ error: 'Origen no permitido' }, { status: 403, headers: NO_STORE_HEADERS })
   }
 
   try {
     const auth = await authorize()
     if ('error' in auth) {
+      await recordAuditLog({
+        action: 'admin_users.update.denied',
+        resourceType: 'admin_users',
+        status: 'denied',
+        ipAddress: ip,
+        metadata: { statusCode: auth.status, reason: auth.error },
+      })
       return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE_HEADERS })
     }
 
@@ -253,6 +358,17 @@ export async function PATCH(request: NextRequest) {
     const { id, displayName, role, password } = parsed.data
 
     if (!canAssignRole(auth.role, role)) {
+      await recordAuditLog({
+        actorId: auth.user.id,
+        actorEmail: auth.user.email,
+        actorRole: auth.role,
+        action: 'admin_users.update.privilege_escalation_denied',
+        resourceType: 'admin_users',
+        resourceId: id,
+        status: 'denied',
+        ipAddress: ip,
+        metadata: { attemptedRole: role },
+      })
       return NextResponse.json(
         { error: 'Solo un owner puede asignar el rol owner' },
         { status: 403, headers: NO_STORE_HEADERS },
@@ -283,12 +399,34 @@ export async function PATCH(request: NextRequest) {
 
       const targetRole = (target?.role || '').toLowerCase()
       if (targetRole === 'owner') {
+        await recordAuditLog({
+          actorId: auth.user.id,
+          actorEmail: auth.user.email,
+          actorRole: auth.role,
+          action: 'admin_users.update.owner_protection_denied',
+          resourceType: 'admin_users',
+          resourceId: id,
+          status: 'denied',
+          ipAddress: ip,
+          metadata: { targetRole },
+        })
         return NextResponse.json(
           { error: 'Solo un owner puede modificar otro owner' },
           { status: 403, headers: NO_STORE_HEADERS },
         )
       }
       if (auth.role === 'manager' && targetRole === 'manager' && id !== auth.user.id) {
+        await recordAuditLog({
+          actorId: auth.user.id,
+          actorEmail: auth.user.email,
+          actorRole: auth.role,
+          action: 'admin_users.update.peer_manager_denied',
+          resourceType: 'admin_users',
+          resourceId: id,
+          status: 'denied',
+          ipAddress: ip,
+          metadata: { targetRole },
+        })
         return NextResponse.json(
           { error: 'Un manager no puede modificar a otro manager' },
           { status: 403, headers: NO_STORE_HEADERS },
@@ -320,6 +458,18 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'No se pudo actualizar el perfil' }, { status: 400, headers: NO_STORE_HEADERS })
     }
 
+    await recordAuditLog({
+      actorId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.role,
+      action: 'admin_users.updated',
+      resourceType: 'admin_users',
+      resourceId: id,
+      status: 'success',
+      ipAddress: ip,
+      metadata: { role, displayName, passwordChanged: Boolean(password) },
+    })
+
     return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS })
   } catch (err) {
     Sentry.captureException(err)
@@ -328,13 +478,31 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const rateCheck = await enforceAdminRateLimit(request, 'write')
+  if (rateCheck.response) return rateCheck.response
+  const ip = rateCheck.ip
+
   if (!sameOrigin(request)) {
+    await recordAuditLog({
+      action: 'admin_users.delete.origin_denied',
+      resourceType: 'admin_users',
+      status: 'denied',
+      ipAddress: ip,
+      metadata: { origin: request.headers.get('origin') },
+    })
     return NextResponse.json({ error: 'Origen no permitido' }, { status: 403, headers: NO_STORE_HEADERS })
   }
 
   try {
     const auth = await authorize()
     if ('error' in auth) {
+      await recordAuditLog({
+        action: 'admin_users.delete.denied',
+        resourceType: 'admin_users',
+        status: 'denied',
+        ipAddress: ip,
+        metadata: { statusCode: auth.status, reason: auth.error },
+      })
       return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE_HEADERS })
     }
 
@@ -368,12 +536,34 @@ export async function DELETE(request: NextRequest) {
 
       const targetRole = (target?.role || '').toLowerCase()
       if (targetRole === 'owner') {
+        await recordAuditLog({
+          actorId: auth.user.id,
+          actorEmail: auth.user.email,
+          actorRole: auth.role,
+          action: 'admin_users.delete.owner_protection_denied',
+          resourceType: 'admin_users',
+          resourceId: id,
+          status: 'denied',
+          ipAddress: ip,
+          metadata: { targetRole },
+        })
         return NextResponse.json(
           { error: 'Solo un owner puede eliminar otro owner' },
           { status: 403, headers: NO_STORE_HEADERS },
         )
       }
       if (auth.role === 'manager' && targetRole === 'manager') {
+        await recordAuditLog({
+          actorId: auth.user.id,
+          actorEmail: auth.user.email,
+          actorRole: auth.role,
+          action: 'admin_users.delete.peer_manager_denied',
+          resourceType: 'admin_users',
+          resourceId: id,
+          status: 'denied',
+          ipAddress: ip,
+          metadata: { targetRole },
+        })
         return NextResponse.json(
           { error: 'Un manager no puede eliminar a otro manager' },
           { status: 403, headers: NO_STORE_HEADERS },
@@ -387,6 +577,17 @@ export async function DELETE(request: NextRequest) {
       Sentry.captureException(deleted.error)
       return NextResponse.json({ error: 'No se pudo eliminar el usuario' }, { status: 400, headers: NO_STORE_HEADERS })
     }
+
+    await recordAuditLog({
+      actorId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.role,
+      action: 'admin_users.deleted',
+      resourceType: 'admin_users',
+      resourceId: id,
+      status: 'success',
+      ipAddress: ip,
+    })
 
     return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS })
   } catch (err) {
