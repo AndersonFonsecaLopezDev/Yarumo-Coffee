@@ -613,7 +613,7 @@ h1 em, h2 em, h3 em {
 .hero {
   background: var(--ink);
   color: var(--cream);
-  padding: clamp(36px, 6vw, 64px) 6vw clamp(48px, 8vw, 76px);
+  padding: clamp(36px, 6vw, 64px) 5vw clamp(48px, 8vw, 76px);
   display: grid;
   grid-template-columns: 1.2fr 0.8fr;
   align-items: center;
@@ -700,23 +700,22 @@ h1 em, h2 em, h3 em {
   border-radius: 140px 140px 24px 24px;
   overflow: hidden;
   box-shadow: 14px 18px 0 rgba(239, 128, 91, 0.45);
-  transform: rotate(1.2deg);
-  transition: transform var(--transition-normal);
   margin: 0;
   background: #18362f;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .hero-photo:hover {
-    transform: rotate(0deg) scale(1.02);
-    box-shadow: 16px 22px 0 rgba(239, 128, 91, 0.6);
-  }
 }
 
 .hero-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform var(--transition-normal);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-photo:hover img {
+    transform: scale(1.025);
+  }
+}
   display: block;
 }
 
@@ -1362,7 +1361,7 @@ h1 em, h2 em, h3 em {
 
 @media (hover: hover) and (pointer: fine) {
   .item-card:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     box-shadow: var(--shadow-md);
     border-color: rgba(24, 54, 47, 0.25);
   }
@@ -1391,7 +1390,7 @@ h1 em, h2 em, h3 em {
 
 @media (hover: hover) and (pointer: fine) {
   .item-card:hover .item-media img {
-    transform: scale(1.04);
+    transform: scale(1.025);
   }
 }
 
@@ -1473,8 +1472,8 @@ h1 em, h2 em, h3 em {
   right: 10px;
   background: color-mix(in srgb, var(--surface-card) 90%, transparent);
   color: var(--text-muted);
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--border);
   display: flex;
@@ -1597,7 +1596,7 @@ h1 em, h2 em, h3 em {
   background: var(--ink);
   color: var(--lime);
   border-radius: var(--radius-full);
-  min-height: 40px; /* WCAG touch target */
+  min-height: 44px; /* WCAG touch target >= 44px */
   padding: 8px 18px;
   font-size: var(--text-sm);
   font-weight: 800;
@@ -1921,8 +1920,8 @@ h1 em, h2 em, h3 em {
   line-height: 1;
   color: var(--text-muted);
   cursor: pointer;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -2753,7 +2752,7 @@ h1 em, h2 em, h3 em {
 .visit-strip {
   background: var(--ink);
   color: var(--cream);
-  padding: 56px 6vw;
+  padding: 56px 5vw;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 36px;
@@ -3708,8 +3707,8 @@ h1 em, h2 em, h3 em {
 }
 
 .ar-modal-close-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface-card-warm);
