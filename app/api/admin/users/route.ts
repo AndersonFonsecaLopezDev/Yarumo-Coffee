@@ -90,6 +90,15 @@ async function authorize() {
     return { error: 'No autorizado', status: 403 as const }
   }
 
+  const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+  if (aalError) {
+    return { error: 'No se pudo verificar el nivel de autenticación MFA', status: 500 as const }
+  }
+
+  if (aalData?.nextLevel === 'aal2' && aalData.currentLevel !== 'aal2') {
+    return { error: 'Se requiere verificación MFA (AAL2) para realizar esta acción', status: 403 as const }
+  }
+
   return { user, role: userRole as (typeof roles)[number], supabase, admin: createAdminClient() }
 }
 
